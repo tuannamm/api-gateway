@@ -14,7 +14,7 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
     for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports, p)) __createBinding(exports, m, p);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.RpcPermissionResolver = exports.CachingPermissionResolver = exports.AUTHZ_PATTERN = exports.buildGateway = exports.GatewayHandler = exports.RoundRobinBalancer = exports.TcpTransport = exports.RegistryDiscovery = exports.PROBLEM_CONTENT_TYPE = exports.toProblem = exports.GatewayError = exports.REQUEST_ID_HEADER = exports.resolveRequestId = exports.RouteTable = exports.pickSuccessStatus = exports.extractRoutes = exports.loadSpec = exports.listProjects = exports.loadConfig = void 0;
+exports.InMemoryFixedWindowStore = exports.FixedWindowRateLimiter = exports.RpcPermissionResolver = exports.CachingPermissionResolver = exports.AUTHZ_PATTERN = exports.buildGateway = exports.GatewayHandler = exports.RoundRobinBalancer = exports.TcpTransport = exports.RegistryDiscovery = exports.PROBLEM_CONTENT_TYPE = exports.toProblem = exports.GatewayError = exports.REQUEST_ID_HEADER = exports.resolveRequestId = exports.RouteTable = exports.pickSuccessStatus = exports.extractRoutes = exports.loadSpec = exports.listProjects = exports.loadConfig = void 0;
 __exportStar(require("./types"), exports);
 __exportStar(require("./errors"), exports);
 __exportStar(require("./contracts"), exports);
@@ -49,4 +49,7 @@ var permission_resolver_1 = require("./auth/permission-resolver");
 Object.defineProperty(exports, "AUTHZ_PATTERN", { enumerable: true, get: function () { return permission_resolver_1.AUTHZ_PATTERN; } });
 Object.defineProperty(exports, "CachingPermissionResolver", { enumerable: true, get: function () { return permission_resolver_1.CachingPermissionResolver; } });
 Object.defineProperty(exports, "RpcPermissionResolver", { enumerable: true, get: function () { return permission_resolver_1.RpcPermissionResolver; } });
+var fixed_window_1 = require("./rate-limit/fixed-window");
+Object.defineProperty(exports, "FixedWindowRateLimiter", { enumerable: true, get: function () { return fixed_window_1.FixedWindowRateLimiter; } });
+Object.defineProperty(exports, "InMemoryFixedWindowStore", { enumerable: true, get: function () { return fixed_window_1.InMemoryFixedWindowStore; } });
 //# sourceMappingURL=index.js.map

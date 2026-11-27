@@ -2,7 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CachingPermissionResolver = exports.RpcPermissionResolver = exports.AUTHZ_PATTERN = void 0;
 exports.parsePermissions = parsePermissions;
-exports.AUTHZ_PATTERN = 'identity.authz.permissions';
+exports.AUTHZ_PATTERN = 'authorization.access.resolve';
 class RpcPermissionResolver {
     options;
     constructor(options) {

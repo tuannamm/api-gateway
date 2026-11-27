@@ -25,7 +25,7 @@ class EchoFixtureController {
     return { echo: req };
   }
 
-  @MessagePattern('identity.authz.permissions')
+  @MessagePattern('authorization.access.resolve')
   permissions(@Payload() req: GatewayRequest) {
     return { permissions: req.params.id === 'allowed' ? ['users:read'] : [] };
   }

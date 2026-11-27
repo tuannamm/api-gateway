@@ -303,97 +303,7 @@
           }
         }
       },
-      "Role": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          },
-          "permissionKeys": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "system": {
-            "type": "boolean"
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "updatedAt": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "permissionKeys",
-          "system",
-          "createdAt",
-          "updatedAt"
-        ]
-      },
       "Permission": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "key": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "updatedAt": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "key",
-          "createdAt",
-          "updatedAt"
-        ]
-      },
-      "CreateRole": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          },
-          "permissionKeys": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "name"
-        ]
-      },
-      "UpdateRole": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "description": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "description"
-        ]
-      },
-      "CreatePermission": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
@@ -408,90 +318,67 @@
           "key"
         ]
       },
-      "AssignRole": {
+      "PermissionList": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "roleName": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "roleName"
-        ]
-      },
-      "GrantPermission": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "permissionKey": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "permissionKey"
-        ]
-      },
-      "Access": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "userId": {
-            "type": "string"
-          },
-          "role": {
-            "$ref": "#/components/schemas/Role"
-          },
-          "permissions": {
+          "items": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Permission"
             }
           }
         },
         "required": [
-          "userId",
-          "role",
-          "permissions"
+          "items"
         ]
       },
-      "UserRole": {
+      "Role": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "userId": {
+          "key": {
             "type": "string"
           },
-          "role": {
-            "$ref": "#/components/schemas/Role"
-          }
-        },
-        "required": [
-          "userId",
-          "role"
-        ]
-      },
-      "UserPermissions": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "userId": {
+          "name": {
             "type": "string"
           },
-          "roleName": {
+          "description": {
             "type": "string"
           },
-          "permissions": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "system",
+              "default",
+              "custom"
+            ]
+          },
+          "permissionKeys": {
             "type": "array",
             "items": {
               "type": "string"
             }
+          },
+          "userCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
           }
         },
         "required": [
-          "userId",
-          "roleName",
-          "permissions"
+          "key",
+          "name",
+          "kind",
+          "permissionKeys",
+          "userCount",
+          "createdAt",
+          "updatedAt"
         ]
       },
       "RoleList": {
@@ -509,19 +396,191 @@
           "items"
         ]
       },
-      "PermissionList": {
+      "CreateRole": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 50,
+            "pattern": "^[a-z][a-z0-9-]{1,49}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "permissionKeys": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          }
+        },
+        "required": [
+          "key",
+          "name"
+        ]
+      },
+      "UpdateRole": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Chuỗi rỗng = xoá mô tả."
+          }
+        },
+        "minProperties": 1
+      },
+      "RolePermissionKeys": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "permissionKeys": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "minItems": 1,
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "permissionKeys"
+        ]
+      },
+      "AssignRole": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "roleKey": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 50
+          }
+        },
+        "required": [
+          "roleKey"
+        ]
+      },
+      "UserRole": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoleRef"
+          }
+        },
+        "required": [
+          "userId",
+          "role"
+        ]
+      },
+      "Access": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoleRef"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "userId",
+          "role",
+          "permissions"
+        ]
+      },
+      "RoleUserPage": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Permission"
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "userId": {
+                  "type": "string"
+                },
+                "assignedAt": {
+                  "type": "string"
+                },
+                "assignedBy": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "userId",
+                "assignedAt",
+                "assignedBy"
+              ]
             }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1
           }
         },
         "required": [
-          "items"
+          "items",
+          "total",
+          "page",
+          "limit"
+        ]
+      },
+      "RoleRef": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name"
         ]
       }
     }
@@ -576,16 +635,6 @@
               }
             }
           },
-          "503": {
-            "description": "Dependency unavailable",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
           "404": {
             "description": "User not found",
             "content": {
@@ -608,6 +657,16 @@
           },
           "502": {
             "description": "Partial failure or uncertain operation result",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -701,16 +760,6 @@
               }
             }
           },
-          "503": {
-            "description": "Dependency unavailable",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
           "404": {
             "description": "User not found",
             "content": {
@@ -733,6 +782,16 @@
           },
           "502": {
             "description": "Partial failure or uncertain operation result",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -811,16 +870,6 @@
               }
             }
           },
-          "503": {
-            "description": "Dependency unavailable",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
           "404": {
             "description": "User not found",
             "content": {
@@ -843,6 +892,16 @@
           },
           "502": {
             "description": "Partial failure or uncertain operation result",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -892,16 +951,6 @@
               }
             }
           },
-          "503": {
-            "description": "Dependency unavailable",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
           "404": {
             "description": "User not found",
             "content": {
@@ -924,6 +973,16 @@
           },
           "502": {
             "description": "Partial failure or uncertain operation result",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -995,16 +1054,6 @@
               }
             }
           },
-          "503": {
-            "description": "Dependency unavailable",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
           "404": {
             "description": "User not found",
             "content": {
@@ -1027,6 +1076,16 @@
           },
           "502": {
             "description": "Partial failure or uncertain operation result",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1098,16 +1157,6 @@
               }
             }
           },
-          "503": {
-            "description": "Dependency unavailable",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
           "404": {
             "description": "User not found",
             "content": {
@@ -1130,6 +1179,16 @@
           },
           "502": {
             "description": "Partial failure or uncertain operation result",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1188,16 +1247,6 @@
               }
             }
           },
-          "503": {
-            "description": "Dependency unavailable",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
           "404": {
             "description": "User not found",
             "content": {
@@ -1220,6 +1269,16 @@
           },
           "502": {
             "description": "Partial failure or uncertain operation result",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1274,16 +1333,6 @@
               }
             }
           },
-          "503": {
-            "description": "Dependency unavailable",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
           "404": {
             "description": "User not found",
             "content": {
@@ -1313,6 +1362,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -1328,111 +1387,131 @@
         "x-required-permissions": []
       }
     },
-    "/me/permissions": {
+    "/permissions": {
       "get": {
-        "operationId": "identity.me.permissions",
-        "x-required-permissions": [],
+        "operationId": "authorization.permissions.list",
         "responses": {
           "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Access"
+                  "$ref": "#/components/schemas/PermissionList"
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/users/{id}/role": {
-      "parameters": [
-        {
-          "name": "id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "get": {
-        "operationId": "identity.users.getRole",
-        "x-required-permissions": [
-          "users:read"
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
+          },
+          "401": {
+            "description": "Unauthenticated",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserRole"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
-          }
-        }
-      },
-      "put": {
-        "operationId": "identity.users.assignRole",
-        "x-required-permissions": [
-          "roles:write"
-        ],
-        "responses": {
-          "204": {
-            "description": "Success"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AssignRole"
-              }
-            }
-          }
-        }
+        "x-required-permissions": [
+          "permissions:read"
+        ]
       }
     },
-    "/users/{id}/permissions": {
+    "/permissions/{key}": {
       "parameters": [
         {
-          "name": "id",
+          "name": "key",
           "in": "path",
           "required": true,
           "schema": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
           }
         }
       ],
       "get": {
-        "operationId": "identity.users.getPermissions",
-        "x-required-permissions": [
-          "users:read"
-        ],
+        "operationId": "authorization.permissions.get",
         "responses": {
           "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserPermissions"
+                  "$ref": "#/components/schemas/Permission"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
           }
-        }
+        },
+        "x-required-permissions": [
+          "permissions:read"
+        ]
       }
     },
     "/roles": {
       "get": {
-        "operationId": "identity.roles.list",
-        "x-required-permissions": [
-          "roles:read"
-        ],
+        "operationId": "authorization.roles.list",
         "responses": {
           "200": {
             "description": "Success",
@@ -1443,21 +1522,101 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
-        }
+        },
+        "x-required-permissions": [
+          "roles:read"
+        ]
       },
       "post": {
-        "operationId": "identity.roles.create",
-        "x-required-permissions": [
-          "roles:write"
-        ],
+        "operationId": "authorization.roles.create",
         "responses": {
           "201": {
-            "description": "Success",
+            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Role"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1472,25 +1631,27 @@
               }
             }
           }
-        }
+        },
+        "x-required-permissions": [
+          "roles:write"
+        ]
       }
     },
-    "/roles/{name}": {
+    "/roles/{key}": {
       "parameters": [
         {
-          "name": "name",
+          "name": "key",
           "in": "path",
           "required": true,
           "schema": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
           }
         }
       ],
       "get": {
-        "operationId": "identity.roles.get",
-        "x-required-permissions": [
-          "roles:read"
-        ],
+        "operationId": "authorization.roles.get",
         "responses": {
           "200": {
             "description": "Success",
@@ -1501,14 +1662,54 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
-        }
+        },
+        "x-required-permissions": [
+          "roles:read"
+        ]
       },
       "patch": {
-        "operationId": "identity.roles.update",
-        "x-required-permissions": [
-          "roles:write"
-        ],
+        "operationId": "authorization.roles.update",
         "responses": {
           "200": {
             "description": "Success",
@@ -1516,6 +1717,66 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Role"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1530,36 +1791,191 @@
               }
             }
           }
-        }
-      },
-      "delete": {
-        "operationId": "identity.roles.delete",
+        },
         "x-required-permissions": [
           "roles:write"
-        ],
+        ]
+      },
+      "delete": {
+        "operationId": "authorization.roles.delete",
         "responses": {
           "204": {
             "description": "Success"
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
-        }
+        },
+        "x-required-permissions": [
+          "roles:write"
+        ]
       }
     },
-    "/roles/{name}/permissions": {
+    "/roles/{key}/users": {
       "parameters": [
         {
-          "name": "name",
+          "name": "key",
           "in": "path",
           "required": true,
           "schema": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          }
+        }
+      ],
+      "get": {
+        "operationId": "authorization.roles.listUsers",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleUserPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 10
+            }
+          }
+        ],
+        "x-required-permissions": [
+          "roles:read"
+        ]
+      }
+    },
+    "/roles/{key}/permissions": {
+      "parameters": [
+        {
+          "name": "key",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
           }
         }
       ],
       "post": {
-        "operationId": "identity.roles.grantPermission",
-        "x-required-permissions": [
-          "roles:write"
-        ],
+        "operationId": "authorization.roles.addPermissions",
         "responses": {
           "200": {
             "description": "Success",
@@ -1570,6 +1986,66 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -1577,37 +2053,31 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GrantPermission"
+                "$ref": "#/components/schemas/RolePermissionKeys"
               }
             }
           }
-        }
+        },
+        "x-required-permissions": [
+          "roles:write"
+        ]
       }
     },
-    "/roles/{name}/permissions/{key}": {
+    "/roles/{key}/permissions/remove": {
       "parameters": [
-        {
-          "name": "name",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        },
         {
           "name": "key",
           "in": "path",
           "required": true,
           "schema": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
           }
         }
       ],
-      "delete": {
-        "operationId": "identity.roles.revokePermission",
-        "x-required-permissions": [
-          "roles:write"
-        ],
+      "post": {
+        "operationId": "authorization.roles.removePermissions",
         "responses": {
           "200": {
             "description": "Success",
@@ -1618,41 +2088,63 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/permissions": {
-      "get": {
-        "operationId": "identity.permissions.list",
-        "x-required-permissions": [
-          "permissions:read"
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
+          },
+          "400": {
+            "description": "Invalid input",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionList"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
-          }
-        }
-      },
-      "post": {
-        "operationId": "identity.permissions.create",
-        "x-required-permissions": [
-          "permissions:write"
-        ],
-        "responses": {
-          "201": {
-            "description": "Success",
+          },
+          "401": {
+            "description": "Unauthenticated",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Permission"
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1663,17 +2155,20 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreatePermission"
+                "$ref": "#/components/schemas/RolePermissionKeys"
               }
             }
           }
-        }
+        },
+        "x-required-permissions": [
+          "roles:write"
+        ]
       }
     },
-    "/permissions/{key}": {
+    "/users/{id}/role": {
       "parameters": [
         {
-          "name": "key",
+          "name": "id",
           "in": "path",
           "required": true,
           "schema": {
@@ -1682,33 +2177,258 @@
         }
       ],
       "get": {
-        "operationId": "identity.permissions.get",
-        "x-required-permissions": [
-          "permissions:read"
-        ],
+        "operationId": "authorization.users.getRole",
         "responses": {
           "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Permission"
+                  "$ref": "#/components/schemas/UserRole"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
           }
-        }
-      },
-      "delete": {
-        "operationId": "identity.permissions.delete",
+        },
         "x-required-permissions": [
-          "permissions:write"
-        ],
+          "roles:read"
+        ]
+      },
+      "put": {
+        "operationId": "authorization.users.assignRole",
         "responses": {
-          "204": {
-            "description": "Success"
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRole"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignRole"
+              }
+            }
+          }
+        },
+        "x-required-permissions": [
+          "roles:assign"
+        ]
+      }
+    },
+    "/users/{id}/access": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
           }
         }
+      ],
+      "get": {
+        "operationId": "authorization.users.getAccess",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Access"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [
+          "roles:read"
+        ]
+      }
+    },
+    "/me/access": {
+      "get": {
+        "operationId": "authorization.me.access",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Access"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": []
       }
     }
   }

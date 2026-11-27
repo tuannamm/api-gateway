@@ -5,14 +5,14 @@ import type { RpcTransport } from '../transport/types';
 
 /**
  * Nguồn permission của một user. Gateway KHÔNG tin permission do client gửi:
- * chỉ tin kết quả của port này (w-identity), lấy theo `sub` đã được xác minh từ JWT.
+ * chỉ tin kết quả của port này (w-authorization), lấy theo `sub` đã được xác minh từ JWT.
  */
 export interface PermissionResolver {
   permissionsOf(userId: string, requestId: string): Promise<ReadonlySet<string>>;
 }
 
-/** Pattern nội bộ của w-identity; KHÔNG có route HTTP tương ứng trong OpenAPI. */
-export const AUTHZ_PATTERN = 'identity.authz.permissions';
+/** Pattern nội bộ của w-authorization; KHÔNG có route HTTP tương ứng trong OpenAPI. */
+export const AUTHZ_PATTERN = 'authorization.access.resolve';
 
 export interface RpcPermissionResolverOptions {
   project: string;
@@ -25,7 +25,7 @@ export interface RpcPermissionResolverOptions {
   pattern?: string;
 }
 
-/** Hỏi service xác thực/phân quyền qua cùng discovery + transport với request thường. */
+/** Hỏi service phân quyền (w-authorization) qua cùng discovery + transport với request thường. */
 export class RpcPermissionResolver implements PermissionResolver {
   constructor(private readonly options: RpcPermissionResolverOptions) {}
 

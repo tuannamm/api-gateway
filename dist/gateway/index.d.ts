@@ -14,3 +14,4 @@ export { RoundRobinBalancer, type LoadBalancer } from './load-balancer';
 export { GatewayHandler, type GatewayHandlerOptions, type GatewayLogger, type IncomingRequest, type OutgoingResponse, type HeaderMap, } from './gateway-handler';
 export { buildGateway, type Gateway } from './bootstrap';
 export { AUTHZ_PATTERN, CachingPermissionResolver, RpcPermissionResolver, type PermissionResolver, } from './auth/permission-resolver';
+export { FixedWindowRateLimiter, InMemoryFixedWindowStore, type FixedWindowOptions, type RateLimitResult, type RateLimitStore, } from './rate-limit/fixed-window';

@@ -24,11 +24,14 @@ let ProblemExceptionFilter = class ProblemExceptionFilter {
         const error = this.toGatewayError(exception, requestId);
         void reply
             .status(error.status)
+            .headers(error.headers)
             .header(gateway_1.REQUEST_ID_HEADER, requestId)
             .header('content-type', gateway_1.PROBLEM_CONTENT_TYPE)
             .send(JSON.stringify((0, gateway_1.toProblem)(error, requestId, request.url.split('?')[0])));
     }
     toGatewayError(exception, requestId) {
+        if (exception instanceof gateway_1.GatewayError)
+            return exception;
         if (exception instanceof common_1.HttpException && exception.getStatus() < 500) {
             const status = exception.getStatus();
             return new gateway_1.GatewayError(status, CODE_BY_STATUS[status] ?? `HTTP_${status}`, exception.message);
