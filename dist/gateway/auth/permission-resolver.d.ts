@@ -4,7 +4,7 @@ import type { RpcTransport } from '../transport/types';
 export interface PermissionResolver {
     permissionsOf(userId: string, requestId: string): Promise<ReadonlySet<string>>;
 }
-export declare const AUTHZ_PATTERN = "identity.authz.permissions";
+export declare const AUTHZ_PATTERN = "authorization.access.resolve";
 export interface RpcPermissionResolverOptions {
     project: string;
     discovery: ServiceDiscovery;

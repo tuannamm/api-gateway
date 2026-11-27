@@ -33,6 +33,7 @@ describe('RpcPermissionResolver', () => {
     expect([...granted]).toEqual(['users:read']);
     const [, pattern, payload, timeout] = send.mock.calls[0] as [Instance, string, GatewayRequest, number];
     expect(pattern).toBe(AUTHZ_PATTERN);
+    expect(AUTHZ_PATTERN).toBe('authorization.access.resolve');
     expect(timeout).toBe(500);
     expect(payload).toEqual({
       params: { id: 'u1' },

@@ -15,6 +15,10 @@ export interface GatewayConfig {
         cacheTtlMs: number;
         cacheMaxEntries: number;
     };
+    rateLimit?: {
+        max: number;
+        windowMs: number;
+    };
     port: number;
 }
 export interface DiscoveryConfig {

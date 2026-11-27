@@ -8,7 +8,7 @@
       "api-gateway": [
         {
           "file": ".env.identity.example",
-          "hash": "12916996293725013576"
+          "hash": "17725424118015008179"
         },
         {
           "file": ".gitignore",
@@ -17,30 +17,6 @@
         {
           "file": ".nvmrc",
           "hash": "6929075154623388995"
-        },
-        {
-          "file": ".prettierrc",
-          "hash": "9555875142989992828"
-        },
-        {
-          "file": "README.md",
-          "hash": "2114108101677660401"
-        },
-        {
-          "file": "documents/INTERVIEW-QUESTIONS.md",
-          "hash": "14068364989268822856"
-        },
-        {
-          "file": "documents/KNOWLEDGE.md",
-          "hash": "15180598776863555590"
-        },
-        {
-          "file": "documents/PLAN.md",
-          "hash": "3486374341768113597"
-        },
-        {
-          "file": "documents/SLIDES.md",
-          "hash": "9554678321288972411"
         },
         {
           "file": "jest.config.ts",
@@ -55,45 +31,8 @@
           "hash": "3267886288189484075"
         },
         {
-          "file": "oxlint.json",
-          "hash": "16646439548347765173"
-        },
-        {
-          "file": "package-lock.json",
-          "hash": "4724302599369916030"
-        },
-        {
           "file": "package.json",
-          "hash": "18223203768108698480",
-          "deps": [
-            "npm:@nestjs/cli",
-            "npm:@nestjs/mau",
-            "npm:@nestjs/schematics",
-            "npm:@nestjs/testing",
-            "npm:@types/jest",
-            "npm:@types/node",
-            "npm:@types/supertest",
-            "npm:jest",
-            "npm:marked",
-            "npm:oxlint",
-            "npm:prettier",
-            "npm:source-map-support",
-            "npm:supertest",
-            "npm:ts-jest",
-            "npm:ts-loader",
-            "npm:ts-node",
-            "npm:tsconfig-paths",
-            "npm:typescript",
-            "npm:@apidevtools/swagger-parser",
-            "npm:@nestjs/common",
-            "npm:@nestjs/core",
-            "npm:@nestjs/microservices",
-            "npm:@nestjs/platform-fastify",
-            "npm:jose",
-            "npm:openapi-types",
-            "npm:reflect-metadata",
-            "npm:rxjs"
-          ]
+          "hash": "18223203768108698480"
         },
         {
           "file": "project.json",
@@ -117,7 +56,7 @@
         },
         {
           "file": "src/gateway.module.ts",
-          "hash": "5999980753014900578"
+          "hash": "9809380923075636050"
         },
         {
           "file": "src/gateway/auth/jwt-authenticator.spec.ts",
@@ -137,15 +76,15 @@
         },
         {
           "file": "src/gateway/bootstrap.ts",
-          "hash": "7978535335945764561"
+          "hash": "15302452080807762033"
         },
         {
           "file": "src/gateway/config.spec.ts",
-          "hash": "14768339726009604418"
+          "hash": "801230526662254366"
         },
         {
           "file": "src/gateway/config.ts",
-          "hash": "453119477182638969"
+          "hash": "9944103213088641554"
         },
         {
           "file": "src/gateway/contracts.ts",
@@ -169,15 +108,15 @@
         },
         {
           "file": "src/gateway/gateway-handler.spec.ts",
-          "hash": "8378862480007261836"
+          "hash": "4174191363649866234"
         },
         {
           "file": "src/gateway/gateway-handler.ts",
-          "hash": "16550293125170338845"
+          "hash": "8751485887215658755"
         },
         {
           "file": "src/gateway/index.ts",
-          "hash": "10199537912348007264"
+          "hash": "2239819167786373648"
         },
         {
           "file": "src/gateway/load-balancer.spec.ts",
@@ -194,6 +133,14 @@
         {
           "file": "src/gateway/problem.ts",
           "hash": "18307283125215950646"
+        },
+        {
+          "file": "src/gateway/rate-limit/fixed-window.spec.ts",
+          "hash": "7097751478445086620"
+        },
+        {
+          "file": "src/gateway/rate-limit/fixed-window.ts",
+          "hash": "16239951996016319278"
         },
         {
           "file": "src/gateway/request-id.spec.ts",
@@ -241,7 +188,19 @@
         },
         {
           "file": "src/problem.filter.ts",
-          "hash": "15096822831893517185"
+          "hash": "17863548692936169517"
+        },
+        {
+          "file": "src/rate-limit.guard.ts",
+          "hash": "103424104179135822"
+        },
+        {
+          "file": "src/redis-fixed-window.store.spec.ts",
+          "hash": "5232626123622036847"
+        },
+        {
+          "file": "src/redis-fixed-window.store.ts",
+          "hash": "12456407649655046064"
         },
         {
           "file": "test/fixtures/specs/broken/openapi.yml",
@@ -257,7 +216,7 @@
         },
         {
           "file": "test/gateway.e2e-spec.ts",
-          "hash": "17792516006845385392"
+          "hash": "15076609767586659242"
         },
         {
           "file": "test/jest-e2e.json",
@@ -279,5 +238,5 @@
     },
     "nonProjectFiles": []
   },
-  "externalNodesHash": "16209868010690665499"
+  "externalNodesHash": "3244421341483603138"
 }

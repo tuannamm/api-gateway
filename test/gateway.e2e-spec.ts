@@ -38,7 +38,7 @@ describe('Gateway (e2e)', () => {
     const table = new Map<string, Instance[]>([
       ...echoPatterns.map((p): [string, Instance[]] => [p, [echo1, echo2Dead]]),
       ['listOrdersOfUser', [order1]],
-      ['identity.authz.permissions', [echo1]],
+      ['authorization.access.resolve', [echo1]],
       // "auth.login" cố ý không ai đăng ký → 503
     ]);
     const discovery: ServiceDiscovery = {

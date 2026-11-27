@@ -15,6 +15,7 @@ const DEFAULT_RPC_TIMEOUT_MS = 10_000;
 const DEFAULT_BODY_LIMIT = 1024 * 1024;
 const DEFAULT_FAILOVER_MAX_ATTEMPTS = 3;
 const DEFAULT_PORT = 3000;
+const DEFAULT_RATE_LIMIT_WINDOW_MS = 60_000;
 const DEFAULT_AUTHZ_CACHE_TTL_MS = 30_000;
 const DEFAULT_AUTHZ_CACHE_MAX_ENTRIES = 10_000;
 const PROJECT_NAME = /^[a-z0-9_-]+$/;
@@ -53,7 +54,16 @@ function loadConfig(env = process.env, cwd = process.cwd()) {
             cacheTtlMs: positiveInt(env, 'AUTHZ_CACHE_TTL_MS', DEFAULT_AUTHZ_CACHE_TTL_MS, 3_600_000),
             cacheMaxEntries: positiveInt(env, 'AUTHZ_CACHE_MAX_ENTRIES', DEFAULT_AUTHZ_CACHE_MAX_ENTRIES, 1_000_000),
         },
+        rateLimit: loadRateLimitConfig(env),
         port: positiveInt(env, 'PORT', DEFAULT_PORT, 65_535),
+    };
+}
+function loadRateLimitConfig(env) {
+    if (!env.GATEWAY_RATE_LIMIT_MAX?.trim())
+        return undefined;
+    return {
+        max: positiveInt(env, 'GATEWAY_RATE_LIMIT_MAX', 0, 1_000_000),
+        windowMs: positiveInt(env, 'GATEWAY_RATE_LIMIT_WINDOW_MS', DEFAULT_RATE_LIMIT_WINDOW_MS, 86_400_000),
     };
 }
 function loadDiscoveryConfig(env) {
