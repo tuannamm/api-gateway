@@ -14,11 +14,12 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "lint": "oxlint src/ test/",
+    "typecheck": "tsc --noEmit",
     "test": "NODE_OPTIONS=--experimental-vm-modules jest",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "NODE_OPTIONS=--experimental-vm-modules jest --config ./test/jest-e2e.json",
+    "test:e2e": "NODE_OPTIONS=--experimental-vm-modules jest --config ./test/jest-e2e.json --runInBand",
     "docs:knowledge": "node scripts/build-knowledge-html.mjs"
   },
   "dependencies": {
@@ -55,5 +56,36 @@
   },
   "engines": {
     "node": ">=24.9.0"
+  },
+  "nx": {
+    "targets": {
+      "test": {
+        "cache": false
+      },
+      "test:e2e": {
+        "dependsOn": [
+          "build"
+        ],
+        "cache": false
+      },
+      "test:cov": {
+        "dependsOn": [
+          "^build"
+        ],
+        "cache": false
+      },
+      "test:watch": {
+        "dependsOn": [
+          "^build"
+        ],
+        "cache": false
+      },
+      "test:debug": {
+        "dependsOn": [
+          "^build"
+        ],
+        "cache": false
+      }
+    }
   }
 }

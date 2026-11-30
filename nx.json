@@ -1,4 +1,8 @@
 {
   "$schema": "../../node_modules/nx/schemas/nx-schema.json",
-  "targetDefaults": { "test": { "cache": false }, "test:e2e": { "cache": false } }
+  "analytics": false,
+  "targetDefaults": {
+    "test": { "cache": false },
+    "test:e2e": { "cache": false }
+  }
 }
