@@ -1,4 +1,4 @@
-import type { GatewayRequest } from '../contracts';
+import type { GatewayData } from '@lib-infrastructure/gateway-rpc';
 import type { Instance, ServiceDiscovery } from '../discovery/types';
 import { RoundRobinBalancer } from '../load-balancer';
 import type { RpcTransport } from '../transport/types';
@@ -16,7 +16,6 @@ const b: Instance = { id: 'b', service: 'identity', host: '127.0.0.1', port: 2 }
 function rpc(send: RpcTransport['send'], instances: Instance[] = [a, b], maxAttempts = 2) {
   const discovery: ServiceDiscovery = { resolve: async () => instances };
   return new RpcPermissionResolver({
-    project: 'identity',
     discovery,
     transport: { send, close: async () => undefined },
     balancer: new RoundRobinBalancer(),
@@ -26,20 +25,22 @@ function rpc(send: RpcTransport['send'], instances: Instance[] = [a, b], maxAtte
 }
 
 describe('RpcPermissionResolver', () => {
-  it('asks the internal pattern with only the verified user id', async () => {
+  it('asks the internal pattern with a flat payload containing only the verified user id and requestId', async () => {
     const send = jest.fn(async (..._args: unknown[]) => ({ userId: 'u1', role: 'user', permissions: ['users:read'] }));
     const granted = await rpc(send as never).permissionsOf('u1', 'req-1');
 
     expect([...granted]).toEqual(['users:read']);
-    const [, pattern, payload, timeout] = send.mock.calls[0] as [Instance, string, GatewayRequest, number];
+    const [, pattern, payload, timeout] = send.mock.calls[0] as [Instance, string, GatewayData, number];
     expect(pattern).toBe(AUTHZ_PATTERN);
     expect(AUTHZ_PATTERN).toBe('authorization.access.resolve');
     expect(timeout).toBe(500);
     expect(payload).toEqual({
-      params: { id: 'u1' },
-      query: {},
-      meta: { requestId: 'req-1', operationId: AUTHZ_PATTERN, project: 'identity' },
+      id: 'u1',
+      requestId: 'req-1',
     });
+    expect('meta' in payload).toBe(false);
+    expect('params' in payload).toBe(false);
+    expect('query' in payload).toBe(false);
   });
 
   it('tries the next instance on failure (read-only, safe to retry)', async () => {

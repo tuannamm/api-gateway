@@ -1,4 +1,4 @@
-import type { GatewayRequest } from '../contracts';
+import { buildGatewayData } from '@lib-infrastructure/gateway-rpc';
 import type { Instance, ServiceDiscovery } from '../discovery/types';
 import type { LoadBalancer } from '../load-balancer';
 import type { RpcTransport } from '../transport/types';
@@ -15,7 +15,6 @@ export interface PermissionResolver {
 export const AUTHZ_PATTERN = 'authorization.access.resolve';
 
 export interface RpcPermissionResolverOptions {
-  project: string;
   discovery: ServiceDiscovery;
   transport: RpcTransport;
   balancer: LoadBalancer;
@@ -30,21 +29,20 @@ export class RpcPermissionResolver implements PermissionResolver {
   constructor(private readonly options: RpcPermissionResolverOptions) {}
 
   async permissionsOf(userId: string, requestId: string): Promise<ReadonlySet<string>> {
-    const { discovery, transport, balancer, timeoutMs, maxAttempts, project } = this.options;
+    const { discovery, transport, balancer, timeoutMs, maxAttempts } = this.options;
     const pattern = this.options.pattern ?? AUTHZ_PATTERN;
     const instances = await discovery.resolve(pattern);
     if (instances.length === 0) throw new Error(`No instance handles "${pattern}"`);
 
-    const payload: GatewayRequest = {
+    const data = buildGatewayData({
       params: { id: userId },
-      query: {},
-      meta: { requestId, operationId: pattern, project },
-    };
+      requestId,
+    });
     let lastError: unknown;
     const candidates: Instance[] = balancer.order(pattern, instances).slice(0, maxAttempts);
     for (const instance of candidates) {
       try {
-        return parsePermissions(await transport.send(instance, pattern, payload, timeoutMs));
+        return parsePermissions(await transport.send(instance, pattern, data, timeoutMs));
       } catch (error) {
         lastError = error;
       }

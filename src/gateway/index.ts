@@ -2,7 +2,18 @@
 // để sau này tách thư mục này thành package riêng mà không phải sửa nơi dùng.
 export * from './types';
 export * from './errors';
-export * from './contracts';
+export {
+  GatewayInputError,
+  RESERVED_KEYS,
+  buildGatewayData,
+  findSpecNameIssues,
+  type GatewayActor,
+  type GatewayData,
+  type GatewayRpcError,
+  type GatewayUser,
+  type SpecNameIssue,
+  type ValidationErrorDetails,
+} from '@lib-infrastructure/gateway-rpc';
 export { loadConfig, listProjects, type GatewayConfig, type DiscoveryConfig } from './config';
 export { loadSpec, extractRoutes, pickSuccessStatus, type LoadedSpec } from './spec-loader';
 export { RouteTable } from './route-table';

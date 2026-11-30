@@ -19,5 +19,13 @@
     "skipLibCheck": true,
     "strict": true,
     "strictPropertyInitialization": false
-  }
+  },
+  "references": [
+    {
+      "path": "../lib-infrastructure/libs/redis"
+    },
+    {
+      "path": "../lib-infrastructure/libs/gateway-rpc"
+    }
+  ]
 }

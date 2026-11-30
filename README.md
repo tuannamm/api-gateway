@@ -42,8 +42,8 @@ cd apps/api-gateway && npm run start:dev
 Gateway mặc định yêu cầu bearer JWT trên mỗi route; chỉ `security: []` mới công khai. Gateway kiểm tra chữ ký RS256/JWKS, issuer, audience, thời hạn và loại access token, KHÔNG đọc role/permission từ JWT.
 
 - `x-required-permissions` (bắt buộc trên mọi route cần đăng nhập): danh sách permission `resource:action` theo ngữ nghĩa AND; dùng `[]` khi chỉ cần đăng nhập.
-- `x-forward-permissions` (boolean, mặc định `false`): khi bật `true` trên một route cần đăng nhập (áp dụng cho toàn bộ `resource.*`), gateway luôn tra tập permission của caller từ `w-authorization` (dùng chung `CachingPermissionResolver`, fail-closed 503 nếu lỗi) ngay cả khi `x-required-permissions` là `[]`, rồi gắn danh sách đã sắp xếp vào `GatewayRequest.user.permissions`. Route không bật cờ (như `identity.*`, `authorization.*`, gồm cả `GET /directory/users`) không mang trường `user.permissions`.
-- Hợp đồng payload nằm tại `src/gateway/contracts.ts`.
+- `x-forward-permissions` (boolean, mặc định `false`): khi bật `true` trên một route cần đăng nhập (áp dụng cho toàn bộ `resource.*`), gateway luôn tra tập permission của caller từ `w-authorization` (dùng chung `CachingPermissionResolver`, fail-closed 503 nếu lỗi) ngay cả khi `x-required-permissions` là `[]`, rồi gắn danh sách đã sắp xếp vào `GatewayData.user.permissions`. Route không bật cờ (như `identity.*`, `authorization.*`, gồm cả `GET /directory/users`) không mang trường `user.permissions`.
+- Hợp đồng payload phẳng dùng chung nằm tại `@lib-infrastructure/gateway-rpc`.
 
 ## Hợp đồng `specs/identity/openapi.yml`
 

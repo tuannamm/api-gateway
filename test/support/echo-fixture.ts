@@ -3,32 +3,32 @@ import { NestFactory } from '@nestjs/core';
 import { MessagePattern, Payload, RpcException, Transport, type MicroserviceOptions } from '@nestjs/microservices';
 import type { INestMicroservice } from '@nestjs/common';
 import { createServer } from 'node:net';
-import type { GatewayRequest, GatewayRpcError } from '../../src/gateway';
+import type { GatewayData, GatewayRpcError } from '@lib-infrastructure/gateway-rpc';
 
 /**
  * Microservice TCP giả, chạy ngay trong process của test.
- * Mỗi handler mô phỏng một kiểu hành vi của service thật.
+ * Mỗi handler mô phỏng một kiểu hành vi của service thật theo contract phẳng.
  */
 @Controller()
 class EchoFixtureController {
   /** Trả lại payload; "missing" → lỗi nghiệp vụ 404; "slow" → chậm hơn timeout. */
   @MessagePattern('user.getById')
-  async getById(@Payload() req: GatewayRequest) {
-    if (req.params.id === 'missing') {
+  async getById(@Payload() data: GatewayData) {
+    if (data.id === 'missing') {
       throw new RpcException({
         statusCode: 404,
         message: 'User not found',
         code: 'USER_NOT_FOUND',
       } satisfies GatewayRpcError);
     }
-    if (req.params.id === 'slow') await new Promise((r) => setTimeout(r, 1_000));
-    return { echo: req };
+    if (data.id === 'slow') await new Promise((r) => setTimeout(r, 1_000));
+    return { echo: data };
   }
 
   @MessagePattern('authorization.access.resolve')
-  permissions(@Payload() req: GatewayRequest) {
-    if (req.params.id === 'allowed') return { permissions: ['users:read'] };
-    if (req.params.id === 'pm-user') {
+  permissions(@Payload() data: GatewayData) {
+    if (data.id === 'allowed') return { permissions: ['users:read'] };
+    if (data.id === 'pm-user') {
       // Cố ý trả về chưa sắp xếp để kiểm tra gateway sort trước khi forward.
       return { permissions: ['timesheets:read-all', 'projects:create'] };
     }
@@ -36,23 +36,24 @@ class EchoFixtureController {
   }
 
   @MessagePattern('resource.projects.list')
-  listProjects(@Payload() req: GatewayRequest) {
-    return { echo: req };
+  listProjects(@Payload() data: GatewayData) {
+    return { echo: data };
   }
 
   @MessagePattern('resource.projects.create')
-  createProject(@Payload() req: GatewayRequest) {
-    return { echo: req };
+  createProject(@Payload() data: GatewayData) {
+    return { echo: data };
   }
 
   @MessagePattern('identity.directory.list')
-  listDirectory(@Payload() req: GatewayRequest) {
-    return { echo: req };
+  listDirectory(@Payload() data: GatewayData) {
+    return { echo: data };
   }
 
   @MessagePattern('user.create')
-  create(@Payload() req: GatewayRequest) {
-    return { created: req.body };
+  create(@Payload() data: GatewayData) {
+    const { user: _u, requestId: _r, idempotencyKey: _k, ...fields } = data;
+    return { created: fields };
   }
 
   /** Không trả gì: gateway phải trả 204 không body (spec khai báo 204). */

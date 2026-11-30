@@ -57,7 +57,6 @@ describe('Gateway (e2e)', () => {
       discovery,
       unservedPatterns: [],
       handler: new GatewayHandler({
-        project: 'demo',
         routeTable: RouteTable.from(spec.routes),
         discovery,
         transport,
@@ -68,7 +67,7 @@ describe('Gateway (e2e)', () => {
     };
 
     const protectedRoutes = RouteTable.from([{ method: 'get', path: '/protected/{id}', operationId: 'user.getById', successStatus: 200, requiresAuth: true, permissions: ['users:read'] }]);
-    const authzHandler = new GatewayHandler({ project: 'demo', routeTable: protectedRoutes, discovery, transport, balancer: new RoundRobinBalancer(), rpcTimeoutMs: 300, maxAttempts: 1, authenticator: { authenticate: async (header) => ({ sub: String(header), iss: 'test' }) }, permissionResolver: new RpcPermissionResolver({ project: 'demo', discovery, transport, balancer: new RoundRobinBalancer(), timeoutMs: 300, maxAttempts: 1 }) });
+    const authzHandler = new GatewayHandler({ routeTable: protectedRoutes, discovery, transport, balancer: new RoundRobinBalancer(), rpcTimeoutMs: 300, maxAttempts: 1, authenticator: { authenticate: async (header) => ({ sub: String(header), iss: 'test' }) }, permissionResolver: new RpcPermissionResolver({ discovery, transport, balancer: new RoundRobinBalancer(), timeoutMs: 300, maxAttempts: 1 }) });
     // Exercise HTTP through the real RPC resolver and a TCP fixture.
     const authzApp = await createGatewayApp({ ...gateway, handler: authzHandler });
     await authzApp.init();
@@ -93,16 +92,22 @@ describe('Gateway (e2e)', () => {
 
   const inject = (opts: Parameters<NestFastifyApplication['inject']>[0]) => app.inject(opts);
 
-  it('200: translates HTTP into a message and returns the service result', async () => {
+  it('200: translates HTTP into a flat TCP message with no double envelope and returns the service result', async () => {
     const res = await inject({ method: 'GET', url: '/users/42?tag=a&tag=b', headers: { 'x-evil': '1' } });
 
     expect(res.statusCode).toBe(200);
     expect(res.headers['x-request-id']).toEqual(expect.any(String));
     const { echo: received } = res.json();
-    expect(received.params).toEqual({ id: '42' });
-    expect(received.query).toEqual({ tag: ['a', 'b'] });
-    expect(received.meta).toMatchObject({ operationId: 'user.getById', project: 'demo' });
-    expect(received.meta.requestId).toBe(res.headers['x-request-id']);
+    expect(received).toEqual({
+      id: '42',
+      tag: ['a', 'b'],
+      requestId: res.headers['x-request-id'],
+    });
+    expect(received.params).toBeUndefined();
+    expect(received.query).toBeUndefined();
+    expect(received.body).toBeUndefined();
+    expect(received.meta).toBeUndefined();
+    expect(received.data).toBeUndefined();
     expect(JSON.stringify(received)).not.toContain('x-evil'); // header lạ không lọt xuống service
   });
 
@@ -174,6 +179,80 @@ describe('Gateway (e2e)', () => {
     expect(broken.json()).toMatchObject({ code: 'BAD_REQUEST' });
   });
 
+  it('400 VALIDATION_ERROR for reserved-key spoofing, runtime collisions, nested unsafe keys, and non-object JSON bodies', async () => {
+    const spoofBody = await inject({
+      method: 'POST',
+      url: '/users',
+      payload: { name: 'Nam', user: { sub: 'admin' }, requestId: 'forged' },
+    });
+    expect(spoofBody.statusCode).toBe(400);
+    expect(spoofBody.json()).toMatchObject({
+      status: 400,
+      code: 'VALIDATION_ERROR',
+      detail: 'Invalid input fields',
+      details: { fields: ['requestId', 'user'] },
+    });
+
+    const spoofQuery = await inject({ method: 'GET', url: '/users/42?idempotencyKey=forged' });
+    expect(spoofQuery.statusCode).toBe(400);
+    expect(spoofQuery.json()).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: { fields: ['idempotencyKey'] },
+    });
+
+    const pathQueryCollision = await inject({ method: 'GET', url: '/users/42?id=99' });
+    expect(pathQueryCollision.statusCode).toBe(400);
+    expect(pathQueryCollision.json()).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: { fields: ['id'] },
+    });
+
+    const queryBodyCollision = await inject({
+      method: 'POST',
+      url: '/users?name=from-query',
+      payload: { name: 'from-body' },
+    });
+    expect(queryBodyCollision.statusCode).toBe(400);
+    expect(queryBodyCollision.json()).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: { fields: ['name'] },
+    });
+
+    const nestedUnsafe = await inject({
+      method: 'POST',
+      url: '/users',
+      headers: { 'content-type': 'application/json' },
+      payload: '{"nested":{"prototype":{"pwn":true},"constructor":{"x":1}}}',
+    });
+    expect(nestedUnsafe.statusCode).toBe(400);
+    expect(nestedUnsafe.json()).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: { fields: ['nested.constructor', 'nested.prototype'] },
+    });
+
+    const protoQuery = await inject({ method: 'GET', url: '/users/42?__proto__=evil' });
+    expect(protoQuery.statusCode).toBe(400);
+    expect(protoQuery.json()).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: { fields: ['__proto__'] },
+    });
+
+    for (const nonObject of ['[1,2]', 'null', '"hello"', '123']) {
+      const res = await inject({
+        method: 'POST',
+        url: '/users',
+        headers: { 'content-type': 'application/json' },
+        payload: nonObject,
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({
+        code: 'VALIDATION_ERROR',
+        detail: 'Invalid input fields',
+        details: { fields: ['body'] },
+      });
+    }
+  });
+
   it('forwards sorted permissions over TCP for resource.* routes from the real identity spec', async () => {
     const resourcePort = await getFreePort();
     const resourceEcho = await startEchoFixture(resourcePort);
@@ -184,7 +263,6 @@ describe('Gateway (e2e)', () => {
     const identitySpec = await loadSpec(path.resolve(__dirname, '../specs/identity/openapi.yml'));
     const resolver = new CachingPermissionResolver(
       new RpcPermissionResolver({
-        project: 'identity',
         discovery,
         transport,
         balancer: new RoundRobinBalancer(),
@@ -211,7 +289,6 @@ describe('Gateway (e2e)', () => {
       discovery,
       unservedPatterns: [],
       handler: new GatewayHandler({
-        project: 'identity',
         routeTable: RouteTable.from(identitySpec.routes),
         discovery,
         transport,
@@ -234,13 +311,18 @@ describe('Gateway (e2e)', () => {
         headers: { authorization: 'pm-user', 'x-permissions': 'projects:manage-all' },
       });
       expect(listRes.statusCode).toBe(200);
-      expect(listRes.json().echo.user).toEqual({
-        sub: 'pm-user',
-        iss: 'test',
-        permissions: ['projects:create', 'timesheets:read-all'],
+      expect(listRes.json().echo).toMatchObject({
+        status: 'active',
+        requestId: listRes.headers['x-request-id'],
+        user: {
+          sub: 'pm-user',
+          iss: 'test',
+          permissions: ['projects:create', 'timesheets:read-all'],
+        },
       });
+      expect(listRes.json().echo.meta).toBeUndefined();
 
-      // Route resource.* có yêu cầu permission: vừa kiểm tra vừa forward cùng tập quyền và Idempotency-Key.
+      // Route resource.* có yêu cầu permission: vừa kiểm tra vừa forward cùng tập quyền và Idempotency-Key phẳng.
       const createAllowed = await resourceApp.inject({
         method: 'POST',
         url: '/projects',
@@ -248,11 +330,18 @@ describe('Gateway (e2e)', () => {
         payload: { key: 'PM', name: 'Project Management', managerId: 'pm-user' },
       });
       expect(createAllowed.statusCode).toBe(201);
-      expect(createAllowed.json().echo.user.permissions).toEqual([
-        'projects:create',
-        'timesheets:read-all',
-      ]);
-      expect(createAllowed.json().echo.meta.idempotencyKey).toBe('idem-proj-1');
+      expect(createAllowed.json().echo).toEqual({
+        key: 'PM',
+        name: 'Project Management',
+        managerId: 'pm-user',
+        requestId: createAllowed.headers['x-request-id'],
+        idempotencyKey: 'idem-proj-1',
+        user: {
+          sub: 'pm-user',
+          iss: 'test',
+          permissions: ['projects:create', 'timesheets:read-all'],
+        },
+      });
 
       const createDenied = await resourceApp.inject({
         method: 'POST',
@@ -269,6 +358,11 @@ describe('Gateway (e2e)', () => {
         headers: { authorization: 'pm-user' },
       });
       expect(dirRes.statusCode).toBe(200);
+      expect(dirRes.json().echo).toEqual({
+        search: 'nam',
+        requestId: dirRes.headers['x-request-id'],
+        user: { sub: 'pm-user', iss: 'test' },
+      });
       expect('permissions' in dirRes.json().echo.user).toBe(false);
     } finally {
       await resourceApp.close();

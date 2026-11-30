@@ -45,7 +45,7 @@ export interface RouteDefinition {
   /**
    * Lấy từ `x-forward-permissions` trong spec (mặc định false).
    * Khi true trên route cần đăng nhập, gateway luôn tra permission từ w-authorization
-   * (dù `permissions` rỗng) và truyền danh sách đã sắp xếp vào `GatewayRequest.user.permissions`
+   * (dù `permissions` rỗng) và truyền danh sách đã sắp xếp vào `GatewayData.user.permissions`
    * để service áp dụng luật phân quyền theo dữ liệu mà không phải gọi lại w-authorization.
    */
   forwardPermissions?: boolean;

@@ -446,3 +446,211 @@ describe('identity contract', () => {
     expect(nonResourceFlagged).toEqual([]);
   });
 });
+
+describe('input field name validation (findSpecNameIssues)', () => {
+  const jsonBody = (schema: Record<string, unknown>) => ({
+    requestBody: {
+      content: {
+        'application/json': { schema },
+      },
+    },
+  });
+
+  it('accepts matching path template and path parameter declaration without false collision', () => {
+    const routes = extractRoutes(
+      doc({
+        '/users/{id}': {
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          get: {
+            operationId: 'user.get',
+            parameters: [{ name: 'expand', in: 'query', schema: { type: 'string' } }],
+            ...ok,
+          },
+        },
+      }),
+    );
+    expect(routes).toHaveLength(1);
+  });
+
+  it('rejects path vs query name collision', async () => {
+    const error = await expectSpecError(() =>
+      extractRoutes(
+        doc({
+          '/users/{id}': {
+            get: {
+              operationId: 'user.get',
+              parameters: [{ name: 'id', in: 'query', schema: { type: 'string' } }],
+              ...ok,
+            },
+          },
+        }),
+      ),
+    );
+    expect(error.issues).toHaveLength(1);
+    expect(error.issues[0]).toMatch(/GET \/users\/\{id\}.*"id".*collision/);
+  });
+
+  it('rejects path vs body and query vs body name collisions (including $ref and allOf/oneOf)', async () => {
+    const spec = {
+      openapi: '3.0.3',
+      info: { title: 't', version: '1' },
+      components: {
+        schemas: {
+          UpdateBody: {
+            allOf: [
+              { type: 'object', properties: { id: { type: 'string' } } },
+              { oneOf: [{ type: 'object', properties: { filter: { type: 'string' } } }] },
+            ],
+          },
+        },
+      },
+      paths: {
+        '/users/{id}': {
+          patch: {
+            operationId: 'user.patch',
+            parameters: [{ name: 'filter', in: 'query', schema: { type: 'string' } }],
+            ...jsonBody({ $ref: '#/components/schemas/UpdateBody' }),
+            ...ok,
+          },
+        },
+      },
+    } as unknown as OpenAPI.Document;
+
+    const error = await expectSpecError(() => extractRoutes(spec));
+    expect(error.issues).toHaveLength(2);
+    expect(error.issues[0]).toMatch(/"filter".*collision/);
+    expect(error.issues[1]).toMatch(/"id".*collision/);
+  });
+
+  it.each(['user', 'requestId', 'idempotencyKey'])(
+    'rejects reserved gateway field %p in path, query, or body',
+    async (reserved) => {
+      const pathErr = await expectSpecError(() =>
+        extractRoutes(doc({ [`/items/{${reserved}}`]: { get: { operationId: 'p.get', ...ok } } })),
+      );
+      expect(pathErr.issues[0]).toMatch(new RegExp(`"${reserved}".*reserved`));
+
+      const queryErr = await expectSpecError(() =>
+        extractRoutes(
+          doc({
+            '/items': {
+              get: {
+                operationId: 'q.get',
+                parameters: [{ name: reserved, in: 'query', schema: { type: 'string' } }],
+                ...ok,
+              },
+            },
+          }),
+        ),
+      );
+      expect(queryErr.issues[0]).toMatch(new RegExp(`"${reserved}".*reserved`));
+
+      const bodyErr = await expectSpecError(() =>
+        extractRoutes(
+          doc({
+            '/items': {
+              post: {
+                operationId: 'b.create',
+                ...jsonBody({ type: 'object', properties: { [reserved]: { type: 'string' } } }),
+                ...ok,
+              },
+            },
+          }),
+        ),
+      );
+      expect(bodyErr.issues[0]).toMatch(new RegExp(`"${reserved}".*reserved`));
+    },
+  );
+
+  it.each(['__proto__', 'constructor', 'prototype'])(
+    'rejects unsafe field %p in path, query, top-level body, and nested body',
+    async (unsafe) => {
+      const pathErr = await expectSpecError(() =>
+        extractRoutes(doc({ [`/items/{${unsafe}}`]: { get: { operationId: 'p.get', ...ok } } })),
+      );
+      expect(pathErr.issues[0]).toMatch(new RegExp(`"${unsafe}".*unsafe`));
+
+      const queryErr = await expectSpecError(() =>
+        extractRoutes(
+          doc({
+            '/items': {
+              get: {
+                operationId: 'q.get',
+                parameters: [{ name: unsafe, in: 'query', schema: { type: 'string' } }],
+                ...ok,
+              },
+            },
+          }),
+        ),
+      );
+      expect(queryErr.issues[0]).toMatch(new RegExp(`"${unsafe}".*unsafe`));
+
+      const topBodyProps = Object.create(null) as Record<string, unknown>;
+      topBodyProps[unsafe] = { type: 'string' };
+      const bodyErr = await expectSpecError(() =>
+        extractRoutes(
+          doc({
+            '/items': {
+              post: {
+                operationId: 'b.create',
+                ...jsonBody({ type: 'object', properties: topBodyProps }),
+                ...ok,
+              },
+            },
+          }),
+        ),
+      );
+      expect(bodyErr.issues[0]).toMatch(new RegExp(`"${unsafe}".*unsafe`));
+
+      const nestedProps = Object.create(null) as Record<string, unknown>;
+      nestedProps[unsafe] = { type: 'string' };
+      const nestedErr = await expectSpecError(() =>
+        extractRoutes(
+          doc({
+            '/items': {
+              post: {
+                operationId: 'b.nested',
+                ...jsonBody({
+                  type: 'object',
+                  properties: {
+                    meta: { type: 'object', properties: nestedProps },
+                  },
+                }),
+                ...ok,
+              },
+            },
+          }),
+        ),
+      );
+      expect(nestedErr.issues[0]).toMatch(new RegExp(`"meta\\.${unsafe}".*unsafe`));
+    },
+  );
+
+  it('allows nested body properties named like reserved top-level gateway keys', () => {
+    const routes = extractRoutes(
+      doc({
+        '/items': {
+          post: {
+            operationId: 'items.create',
+            ...jsonBody({
+              type: 'object',
+              properties: {
+                filter: {
+                  type: 'object',
+                  properties: { user: { type: 'string' }, requestId: { type: 'string' } },
+                },
+              },
+            }),
+            ...ok,
+          },
+        },
+      }),
+    );
+    expect(routes).toHaveLength(1);
+  });
+
+  it('loads the bundled example spec cleanly', async () => {
+    const spec = await loadSpec(path.resolve(__dirname, '../../specs/example/openapi.yml'));
+    expect(spec.routes.length).toBeGreaterThan(0);
+  });
+});

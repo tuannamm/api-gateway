@@ -1,6 +1,12 @@
+import {
+  buildGatewayData,
+  GatewayInputError,
+  type GatewayData,
+  type GatewayRpcError,
+  type GatewayUser,
+} from '@lib-infrastructure/gateway-rpc';
 import type { Authenticator } from './auth/jwt-authenticator';
 import type { PermissionResolver } from './auth/permission-resolver';
-import type { GatewayRequest, GatewayUser } from './contracts';
 import type { Instance, ServiceDiscovery } from './discovery/types';
 import type { LoadBalancer } from './load-balancer';
 import { GatewayError, PROBLEM_CONTENT_TYPE, toProblem } from './problem';
@@ -47,7 +53,6 @@ export interface GatewayLogger {
 }
 
 export interface GatewayHandlerOptions {
-  project: string;
   authenticator?: Authenticator;
   /**
    * Các origin được phép gọi từ trình duyệt (CORS). Rỗng/không có = tắt CORS.
@@ -199,27 +204,24 @@ export class GatewayHandler {
       // Phân quyền: permission lấy từ nguồn tin cậy theo user.sub, KHÔNG bao giờ từ request.
       const forwardedPermissions = await this.authorize(route, authenticatedUser, requestId);
 
-      // Dựng lại object user từ đầu: bảo đảm route không bật cờ sẽ không bao giờ có trường permissions.
-      let user: GatewayUser | undefined;
-      if (authenticatedUser) {
-        const claims = { ...authenticatedUser };
-        delete claims.permissions;
-        user = forwardedPermissions ? { ...claims, permissions: forwardedPermissions } : claims;
-      }
+      // Dựng lại object user từ đầu: chỉ giữ sub/iss và gắn permissions khi route bật cờ.
+      const user: GatewayUser | undefined = authenticatedUser
+        ? {
+            sub: authenticatedUser.sub,
+            iss: authenticatedUser.iss,
+            ...(forwardedPermissions !== undefined && { permissions: forwardedPermissions }),
+          }
+        : undefined;
 
-      // 2. Payload: dựng từ đầu, chỉ những gì hợp đồng cho phép (allowlist).
-      const payload: GatewayRequest = {
+      // 2. Payload phẳng: gộp path + query + body và metadata do gateway kiểm soát (allowlist).
+      const data = buildGatewayData({
         params,
         query,
-        ...(user && { user }),
-        ...(request.body !== undefined && { body: request.body }),
-        meta: {
-          requestId,
-          operationId: route.operationId,
-          project: this.options.project,
-          ...idempotencyKey(request.headers),
-        },
-      };
+        body: request.body,
+        user,
+        requestId,
+        idempotencyKey: idempotencyKey(request.headers),
+      });
 
       // 3. Ai xử lý pattern này?
       const instances = await this.options.discovery.resolve(route.operationId);
@@ -232,7 +234,7 @@ export class GatewayHandler {
         );
       }
       // 4. Chọn instance (round-robin) và gửi, failover khi chắc chắn chưa gửi được.
-      const result = await this.sendWithFailover(instances, route.operationId, payload, requestId);
+      const result = await this.sendWithFailover(instances, route.operationId, data, requestId);
 
       // 5. Thành công: status lấy từ spec, vì message RPC không có khái niệm HTTP status.
       const headers: Record<string, string> = { [REQUEST_ID_HEADER]: requestId };
@@ -262,7 +264,7 @@ export class GatewayHandler {
   private async sendWithFailover(
     instances: readonly Instance[],
     pattern: string,
-    payload: GatewayRequest,
+    payload: GatewayData,
     requestId: string,
   ): Promise<unknown> {
     // Một gateway chỉ phục vụ một project nên khoá cân bằng tải chỉ cần là pattern.
@@ -292,6 +294,9 @@ export class GatewayHandler {
   /** Dịch MỌI lỗi về GatewayError. Đây là chỗ duy nhất quyết định mã HTTP của lỗi. */
   private toGatewayError(error: unknown, requestId: string): GatewayError {
     if (error instanceof GatewayError) return error;
+    if (error instanceof GatewayInputError) {
+      return new GatewayError(error.statusCode, error.code, error.message, {}, error.details);
+    }
 
     if (error instanceof RpcTimeoutError) {
       this.logger.warn(`[${requestId}] ${error.message}`);
@@ -309,7 +314,7 @@ export class GatewayHandler {
     if (error instanceof RpcRemoteError) {
       const remote = asRemoteError(error.payload);
       if (remote) {
-        return new GatewayError(remote.statusCode, remote.code ?? 'UPSTREAM_ERROR', remote.message, {}, remote.details);
+        return new GatewayError(remote.statusCode, remote.code, remote.message, {}, remote.details);
       }
       // Service ném lỗi không theo hợp đồng (VD Error thường → NestJS gửi "Internal server error").
       this.logger.error(`[${requestId}] ${error.message}: ${safeStringify(error.payload)}`);
@@ -323,27 +328,31 @@ export class GatewayHandler {
 }
 
 /** Kiểm tra payload lỗi có đúng hợp đồng GatewayRpcError không. */
-function asRemoteError(
-  payload: unknown,
-): { statusCode: number; message: string; code?: string; details?: unknown } | undefined {
+function asRemoteError(payload: unknown): GatewayRpcError | undefined {
   if (typeof payload !== 'object' || payload === null) return undefined;
   const p = payload as Record<string, unknown>;
-  const statusCode = p.statusCode;
+  const { statusCode, code, message, details } = p;
   if (typeof statusCode !== 'number' || !Number.isInteger(statusCode) || statusCode < 400 || statusCode > 599) {
+    return undefined;
+  }
+  if (typeof code !== 'string' || code.trim().length === 0) {
+    return undefined;
+  }
+  if (typeof message !== 'string') {
     return undefined;
   }
   return {
     statusCode,
-    message: typeof p.message === 'string' ? p.message : 'Request failed',
-    code: typeof p.code === 'string' ? p.code : undefined,
-    details: p.details,
+    code,
+    message,
+    ...(details !== undefined && { details }),
   };
 }
 
 function parseUrl(url: string): { pathname: string; query: Record<string, string | string[]> } {
   const queryStart = url.indexOf('?');
   const pathname = queryStart === -1 ? url : url.slice(0, queryStart);
-  const query: Record<string, string | string[]> = {};
+  const query: Record<string, string | string[]> = Object.create(null);
   if (queryStart !== -1) {
     for (const [key, value] of new URLSearchParams(url.slice(queryStart + 1))) {
       const existing = query[key];
@@ -353,11 +362,11 @@ function parseUrl(url: string): { pathname: string; query: Record<string, string
   return { pathname, query };
 }
 
-function idempotencyKey(headers: HeaderMap): { idempotencyKey?: string } {
+function idempotencyKey(headers: HeaderMap): string | undefined {
   const value = headers['idempotency-key'];
   return typeof value === 'string' && value !== '' && value.length <= MAX_IDEMPOTENCY_KEY_LENGTH
-    ? { idempotencyKey: value }
-    : {};
+    ? value
+    : undefined;
 }
 
 function safeStringify(value: unknown): string {

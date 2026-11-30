@@ -4,7 +4,7 @@
 # Luật của gateway (ngoài luật OpenAPI 3.x):
 #   - Mọi operation BẮT BUỘC có operationId: string tự do, không rỗng, không trùng.
 #   - operationId chính là @MessagePattern trong controller của service (khớp CHÍNH XÁC):
-#       @MessagePattern('user.getById') getById(@Payload() req: GatewayRequest) { ... }
+#       @MessagePattern('user.getById') getById(@GatewayInput(GetUserInput) input: GetUserInput) { ... }
 #   - Spec không ghi service nào xử lý. Mỗi service khai báo các pattern của nó khi đăng ký
 #     vào Service Registry; gateway hỏi registry "ai xử lý pattern này?".
 #   - Mã 2xx nhỏ nhất trong `responses` là HTTP status khi service xử lý thành công.

@@ -18,7 +18,7 @@ describe('TcpTransport', () => {
   let instance: Instance;
   let transport: TcpTransport;
 
-  const payload = (id: string) => ({ params: { id }, query: {}, meta: { requestId: 'r', operationId: 'user.getById', project: 'p' } });
+  const payload = (id: string) => ({ id, requestId: 'r' });
 
   beforeAll(async () => {
     const port = await getFreePort();
@@ -40,7 +40,7 @@ describe('TcpTransport', () => {
 
   it('sends a message and returns the response', async () => {
     const result = await transport.send(instance, 'user.getById', payload('42'), 1_000);
-    expect(result).toMatchObject({ echo: { params: { id: '42' } } });
+    expect(result).toEqual({ echo: { id: '42', requestId: 'r' } });
   });
 
   it('reuses one connection per host:port', async () => {

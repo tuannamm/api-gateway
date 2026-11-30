@@ -1,5 +1,5 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import type { GatewayUser } from '../contracts';
+import type { GatewayUser } from '@lib-infrastructure/gateway-rpc';
 import { GatewayError } from '../problem';
 export interface Authenticator { authenticate(header: string | string[] | undefined): Promise<GatewayUser> }
 export class JwtAuthenticator implements Authenticator {
@@ -13,8 +13,16 @@ export class JwtAuthenticator implements Authenticator {
       const { payload } = await jwtVerify(header.slice(7), this.keys, {
         issuer: this.issuer, audience: this.audience, algorithms: ['RS256'], requiredClaims: ['sub', 'exp', 'iat'],
       });
-      if (typeof payload.sub !== 'string' || !payload.sub || payload.typ !== 'Bearer') throw unauthorized();
-      // Chủ ý KHÔNG đọc realm_access.roles: role/permission nằm ở w-identity, không tin claim trong token.
+      if (
+        typeof payload.sub !== 'string' ||
+        !payload.sub ||
+        typeof payload.iss !== 'string' ||
+        !payload.iss ||
+        payload.typ !== 'Bearer'
+      ) {
+        throw unauthorized();
+      }
+      // Chủ ý KHÔNG đọc realm_access.roles: role/permission nằm ở w-authorization, không tin claim trong token.
       return { sub: payload.sub, iss: payload.iss };
     } catch { throw unauthorized(); }
   }

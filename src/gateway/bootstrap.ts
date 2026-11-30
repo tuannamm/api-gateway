@@ -58,7 +58,6 @@ export async function buildGateway(config: GatewayConfig, logger?: GatewayLogger
   const permissionResolver = needsPermissions
     ? new CachingPermissionResolver(
         new RpcPermissionResolver({
-          project: config.project,
           discovery,
           transport,
           balancer,
@@ -70,7 +69,6 @@ export async function buildGateway(config: GatewayConfig, logger?: GatewayLogger
     : undefined;
 
   const handler = new GatewayHandler({
-    project: config.project,
     authenticator: config.auth ? new JwtAuthenticator(config.auth.issuer, config.auth.audience) : undefined,
     permissionResolver,
     corsOrigins: config.corsOrigins,

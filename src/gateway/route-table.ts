@@ -93,7 +93,7 @@ export class RouteTable {
         continue;
       }
 
-      const params: Record<string, string> = {};
+      const params: Record<string, string> = Object.create(null);
       for (let i = 0; i < handler.paramNames.length; i++) {
         // Decode SAU khi match: `%2F` trong tham số không được biến thành `/` và làm lệch path.
         const decoded = safeDecode(candidate.values[i]);

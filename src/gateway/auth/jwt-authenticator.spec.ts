@@ -42,14 +42,19 @@ describe('Keycloak JWT verification', () => {
   });
   it('protects default routes and never dispatches unverified requests', async () => {
     const send = jest.fn(async (..._args: any[]) => ({ ok: true }));
-    const handler = new GatewayHandler({ project: 'identity', authenticator: auth,
+    const handler = new GatewayHandler({ authenticator: auth,
       routeTable: RouteTable.from([{ method: 'get', path: '/me', operationId: 'identity.me.get', successStatus: 200 }]),
       discovery: { resolve: async () => [{ id: 'one', service: 'identity', host: 'localhost', port: 1 }] },
       transport: { send, close: async () => undefined }, balancer: new RoundRobinBalancer(), maxAttempts: 1, rpcTimeoutMs: 1000 });
     expect((await handler.handle({ method: 'GET', url: '/me', headers: {}, body: { user: { sub: 'admin' } } })).status).toBe(401);
     expect(send).not.toHaveBeenCalled();
-    await handler.handle({ method: 'GET', url: '/me', headers: { authorization: `Bearer ${await token().sign(key.privateKey)}` } });
-    expect(send.mock.calls[0][2].user).toMatchObject({ sub: 'alice' });
+    const validAuth = { authorization: `Bearer ${await token().sign(key.privateKey)}` };
+    const spoofed = await handler.handle({ method: 'GET', url: '/me', headers: validAuth, body: { user: { sub: 'admin' } } });
+    expect(spoofed.status).toBe(400);
+    expect(spoofed.body).toMatchObject({ code: 'VALIDATION_ERROR', details: { fields: ['user'] } });
+    expect(send).not.toHaveBeenCalled();
+    await handler.handle({ method: 'GET', url: '/me', headers: validAuth });
+    expect(send.mock.calls[0][2].user).toEqual({ sub: 'alice', iss: issuer });
   });
 });
 

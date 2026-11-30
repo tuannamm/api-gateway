@@ -1,7 +1,8 @@
 import SwaggerParser from '@apidevtools/swagger-parser';
+import { findSpecNameIssues, type SpecNameIssue } from '@lib-infrastructure/gateway-rpc';
 import type { OpenAPI, OpenAPIV3 } from 'openapi-types';
 import { SpecValidationError } from './errors';
-import { routeShape } from './route-table';
+import { routeShape, splitPath } from './route-table';
 import { HTTP_METHODS, type RouteDefinition } from './types';
 
 /**
@@ -121,7 +122,8 @@ export function extractRoutes(
       const requiresAuth = !(operation.security?.length === 0 || (operation.security === undefined && api.security?.length === 0));
       const permissions = readPermissions(operation, requiresAuth, where, issues);
       const forwardPermissions = readForwardPermissions(operation, requiresAuth, where, issues);
-      if (permissions === 'invalid' || forwardPermissions === 'invalid') continue;
+      const validInputNames = validateInputNames(api as OpenAPIV3.Document, pathTemplate, pathItem, operation, where, issues);
+      if (permissions === 'invalid' || forwardPermissions === 'invalid' || !validInputNames) continue;
 
       routes.push({
         method,
@@ -211,4 +213,136 @@ export function pickSuccessStatus(responses: OpenAPIV3.ResponsesObject | undefin
     .filter((code) => Number.isInteger(code) && code >= 200 && code < 300)
     .sort((a, b) => a - b);
   return codes[0] ?? 200;
+}
+
+const PATH_PARAM_SEGMENT = /^\{([^{}]+)\}$/;
+const NAME_ISSUE_REASON: Record<SpecNameIssue['reason'], string> = {
+  collision: 'collides across path/query/body',
+  reserved: 'is reserved by the gateway',
+  unsafe: 'is unsafe',
+};
+
+/**
+ * Chặn tên input trùng nhau giữa path/query/body, trùng khóa dành riêng của gateway
+ * hoặc dùng khóa nguy hiểm (kể cả ở các field lồng trong requestBody) ngay lúc nạp spec.
+ */
+function validateInputNames(
+  api: OpenAPIV3.Document,
+  pathTemplate: string,
+  pathItem: OpenAPIV3.PathItemObject,
+  operation: OpenAPIV3.OperationObject,
+  where: string,
+  issues: string[],
+): boolean {
+  const pathNames: string[] = [];
+  const queryNames: string[] = [];
+  const bodyNames: string[] = [];
+  const nestedUnsafe = new Set<string>();
+
+  for (const segment of splitPath(pathTemplate)) {
+    const match = PATH_PARAM_SEGMENT.exec(segment);
+    if (match) pathNames.push(match[1]);
+  }
+
+  for (const rawParam of [...(pathItem.parameters ?? []), ...(operation.parameters ?? [])]) {
+    const param = resolveRef<OpenAPIV3.ParameterObject>(api, rawParam);
+    if (!param || typeof param.name !== 'string') continue;
+    if (param.in === 'path') pathNames.push(param.name);
+    else if (param.in === 'query') queryNames.push(param.name);
+  }
+
+  const requestBody = resolveRef<OpenAPIV3.RequestBodyObject>(api, operation.requestBody);
+  if (requestBody?.content) {
+    for (const media of Object.values(requestBody.content)) {
+      collectBodySchemaNames(api, media?.schema, bodyNames, nestedUnsafe, '', new Set());
+    }
+  }
+
+  const nameIssues = findSpecNameIssues({
+    path: pathNames,
+    query: queryNames,
+    body: bodyNames,
+  });
+
+  for (const issue of nameIssues) {
+    issues.push(`${where}: input field "${issue.field}" ${NAME_ISSUE_REASON[issue.reason]} (${issue.reason}).`);
+  }
+  for (const nestedPath of [...nestedUnsafe].sort()) {
+    issues.push(`${where}: nested body field "${nestedPath}" is unsafe (unsafe).`);
+  }
+
+  return nameIssues.length === 0 && nestedUnsafe.size === 0;
+}
+
+function collectBodySchemaNames(
+  api: OpenAPIV3.Document,
+  rawSchema: OpenAPIV3.SchemaObject | OpenAPIV3.ReferenceObject | undefined,
+  bodyNames: string[],
+  nestedUnsafe: Set<string>,
+  prefix: string,
+  visited: Set<object>,
+): void {
+  const schema = resolveRef<OpenAPIV3.SchemaObject>(api, rawSchema);
+  if (!schema || typeof schema !== 'object' || visited.has(schema)) return;
+  visited.add(schema);
+  try {
+    if (schema.properties && typeof schema.properties === 'object') {
+      for (const key of Object.keys(schema.properties)) {
+        const propSchema = schema.properties[key];
+        const nextPrefix = prefix ? `${prefix}.${key}` : key;
+        if (!prefix) {
+          bodyNames.push(key);
+        } else if (isUnsafeFieldName(key)) {
+          nestedUnsafe.add(nextPrefix);
+          continue;
+        }
+        collectBodySchemaNames(api, propSchema, bodyNames, nestedUnsafe, nextPrefix, visited);
+      }
+    }
+
+    if ('items' in schema && schema.items) {
+      collectBodySchemaNames(api, schema.items, bodyNames, nestedUnsafe, prefix ? `${prefix}[]` : '[]', visited);
+    }
+    if (schema.additionalProperties && typeof schema.additionalProperties === 'object') {
+      collectBodySchemaNames(
+        api,
+        schema.additionalProperties,
+        bodyNames,
+        nestedUnsafe,
+        prefix ? `${prefix}.*` : '*',
+        visited,
+      );
+    }
+    for (const composed of [schema.allOf, schema.oneOf, schema.anyOf]) {
+      if (!Array.isArray(composed)) continue;
+      for (const sub of composed) {
+        collectBodySchemaNames(api, sub, bodyNames, nestedUnsafe, prefix, visited);
+      }
+    }
+  } finally {
+    visited.delete(schema);
+  }
+}
+
+function isUnsafeFieldName(name: string): boolean {
+  return findSpecNameIssues({ path: [], query: [], body: [name] }).some((issue) => issue.reason === 'unsafe');
+}
+
+function resolveRef<T>(api: OpenAPIV3.Document, value: T | OpenAPIV3.ReferenceObject | undefined): T | undefined {
+  if (!value || typeof value !== 'object' || !('$ref' in value) || typeof value.$ref !== 'string') {
+    return value as T | undefined;
+  }
+  if (!value.$ref.startsWith('#/')) return undefined;
+  const parts = value.$ref
+    .slice(2)
+    .split('/')
+    .map((part) => part.replace(/~1/g, '/').replace(/~0/g, '~'));
+  let current: unknown = api;
+  for (const part of parts) {
+    if (!current || typeof current !== 'object' || !Object.prototype.hasOwnProperty.call(current, part)) {
+      return undefined;
+    }
+    current = (current as Record<string, unknown>)[part];
+  }
+  return current as T | undefined;
 }

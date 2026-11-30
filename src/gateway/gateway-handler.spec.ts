@@ -1,5 +1,5 @@
+import type { GatewayData, GatewayUser } from '@lib-infrastructure/gateway-rpc';
 import { CachingPermissionResolver } from './auth/permission-resolver';
-import type { GatewayRequest, GatewayUser } from './contracts';
 import type { Instance, ServiceDiscovery } from './discovery/types';
 import { GatewayHandler, type GatewayLogger, type IncomingRequest } from './gateway-handler';
 import { RoundRobinBalancer } from './load-balancer';
@@ -17,12 +17,13 @@ const instance: Instance = { id: 'user-1', service: 'user', host: '127.0.0.1', p
 
 const routes: RouteDefinition[] = [
   { method: 'get', path: '/users/{id}', operationId: 'user.getById', successStatus: 200, requiresAuth: false },
+  { method: 'post', path: '/users/{id}', operationId: 'user.updateById', successStatus: 200, requiresAuth: false },
   { method: 'post', path: '/users', operationId: 'user.create', successStatus: 201, requiresAuth: false },
   { method: 'delete', path: '/users/{id}', operationId: 'user.remove', successStatus: 204, requiresAuth: false },
   { method: 'get', path: '/orphans', operationId: 'orphan.list', successStatus: 200, requiresAuth: false },
 ];
 
-type Behaviour = (pattern: string, payload: GatewayRequest, instance: Instance) => unknown;
+type Behaviour = (pattern: string, payload: GatewayData, instance: Instance) => unknown;
 
 /** Discovery giả: mọi pattern đều có các instance cho trước, trừ "orphan.list". */
 function fakeDiscovery(instances: Instance[]): ServiceDiscovery {
@@ -31,11 +32,11 @@ function fakeDiscovery(instances: Instance[]): ServiceDiscovery {
 
 /** Transport giả: ghi lại lần gọi, trả kết quả hoặc ném lỗi tuỳ test. */
 function fakeTransport(behaviour: Behaviour) {
-  const calls: { instance: Instance; pattern: string; payload: GatewayRequest; timeoutMs: number }[] = [];
+  const calls: { instance: Instance; pattern: string; payload: GatewayData; timeoutMs: number }[] = [];
   const transport: RpcTransport = {
     send: async (inst, pattern, payload, timeoutMs) => {
-      calls.push({ instance: inst, pattern, payload: payload as GatewayRequest, timeoutMs });
-      return behaviour(pattern, payload as GatewayRequest, inst);
+      calls.push({ instance: inst, pattern, payload: payload as GatewayData, timeoutMs });
+      return behaviour(pattern, payload as GatewayData, inst);
     },
     close: async () => undefined,
   };
@@ -50,7 +51,6 @@ function setup(
   const logs: string[] = [];
   const logger: GatewayLogger = { warn: (m) => logs.push(`warn ${m}`), error: (m) => logs.push(`error ${m}`) };
   const handler = new GatewayHandler({
-    project: 'shop',
     routeTable: RouteTable.from(routes),
     discovery: fakeDiscovery(instances),
     transport,
@@ -65,7 +65,7 @@ function setup(
 }
 
 describe('GatewayHandler: success path', () => {
-  it('sends the operationId as the pattern with an allowlisted payload', async () => {
+  it('sends the operationId as the pattern with a flat allowlisted payload and no double envelope', async () => {
     const { handle, calls } = setup();
 
     await handle({
@@ -80,11 +80,19 @@ describe('GatewayHandler: success path', () => {
     expect(calls[0].pattern).toBe('user.create');
     expect(calls[0].timeoutMs).toBe(1234);
     expect(calls[0].payload).toEqual({
-      params: {},
-      query: { tag: ['a', 'b'], page: '2' },
-      body: { name: 'Nam' },
-      meta: { requestId: 'req-1', operationId: 'user.create', project: 'shop', idempotencyKey: 'idem-9' },
+      tag: ['a', 'b'],
+      page: '2',
+      name: 'Nam',
+      requestId: 'req-1',
+      idempotencyKey: 'idem-9',
     });
+    expect('params' in calls[0].payload).toBe(false);
+    expect('query' in calls[0].payload).toBe(false);
+    expect('body' in calls[0].payload).toBe(false);
+    expect('meta' in calls[0].payload).toBe(false);
+    expect('data' in calls[0].payload).toBe(false);
+    expect('operationId' in calls[0].payload).toBe(false);
+    expect('project' in calls[0].payload).toBe(false);
     // Header của client (kể cả danh tính giả) KHÔNG lọt xuống service.
     expect(JSON.stringify(calls[0].payload)).not.toMatch(/secret|admin/);
   });
@@ -100,10 +108,10 @@ describe('GatewayHandler: success path', () => {
     });
   });
 
-  it('passes decoded path params', async () => {
+  it('passes decoded path params flat on data', async () => {
     const { handle, calls } = setup();
     await handle({ url: '/users/Nguy%E1%BB%85n' });
-    expect(calls[0].payload.params).toEqual({ id: 'Nguyễn' });
+    expect(calls[0].payload.id).toBe('Nguyễn');
   });
 
   it('returns 204 without a body', async () => {
@@ -123,13 +131,13 @@ describe('GatewayHandler: success path', () => {
     const { handle, calls } = setup();
     const res = await handle({ url: '/users/1' });
     expect(res.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
-    expect(calls[0].payload.meta.requestId).toBe(res.headers['x-request-id']);
+    expect(calls[0].payload.requestId).toBe(res.headers['x-request-id']);
   });
 
   it('ignores an over-long Idempotency-Key', async () => {
     const { handle, calls } = setup();
     await handle({ url: '/users/1', headers: { 'idempotency-key': 'k'.repeat(256) } });
-    expect(calls[0].payload.meta.idempotencyKey).toBeUndefined();
+    expect(calls[0].payload.idempotencyKey).toBeUndefined();
   });
 });
 
@@ -156,7 +164,7 @@ describe('GatewayHandler: error mapping (RFC 9457)', () => {
     const { handle } = setup();
     const res = await handle({ method: 'PATCH', url: '/users/1' });
     await expectProblem(res, 405, 'METHOD_NOT_ALLOWED');
-    expect(res.headers.allow).toBe('DELETE, GET');
+    expect(res.headers.allow).toBe('DELETE, GET, POST');
   });
 
   it('400 for malformed percent-encoding', async () => {
@@ -209,13 +217,25 @@ describe('GatewayHandler: error mapping (RFC 9457)', () => {
 
   it.each([
     ['NestJS default for a plain Error', { status: 'error', message: 'Internal server error' }],
-    ['statusCode out of range', { statusCode: 200, message: 'ok?' }],
+    ['statusCode out of range', { statusCode: 200, code: 'OK', message: 'ok?' }],
     ['a string', 'boom'],
+    ['missing code', { statusCode: 409, message: 'secret conflict detail', details: { secret: 'x' } }],
+    ['numeric code', { statusCode: 409, code: 409, message: 'secret conflict detail', details: { secret: 'x' } }],
+    ['empty code', { statusCode: 403, code: '', message: 'secret forbidden detail', details: { secret: 'x' } }],
+    ['whitespace code', { statusCode: 403, code: '   ', message: 'secret forbidden detail', details: { secret: 'x' } }],
+    ['missing message', { statusCode: 409, code: 'CONFLICT', details: { secret: 'x' } }],
+    ['non-string message', { statusCode: 409, code: 'CONFLICT', message: { secret: 'obj' }, details: { secret: 'x' } }],
   ])('502 UPSTREAM_ERROR for a non-contract service error (%s)', async (_label, payload) => {
     const { handle } = setup((pattern) => {
       throw new RpcRemoteError(pattern, instance, payload);
     });
-    await expectProblem(await handle({ url: '/users/1' }), 502, 'UPSTREAM_ERROR');
+    const res = await handle({ url: '/users/1' });
+    await expectProblem(res, 502, 'UPSTREAM_ERROR');
+    expect(res.body).toMatchObject({ detail: 'The service failed to process the request' });
+    expect(res.body).not.toHaveProperty('details');
+    expect(JSON.stringify(res.body)).not.toContain('secret');
+    expect(JSON.stringify(res.body)).not.toContain('Internal server error');
+    expect(JSON.stringify(res.body)).not.toContain('boom');
   });
 
   it('500 for unexpected gateway errors, without leaking details', async () => {
@@ -348,7 +368,6 @@ describe('GatewayHandler: permission check', () => {
     const lookups: string[] = [];
     const logs: string[] = [];
     const handler = new GatewayHandler({
-      project: 'identity',
       authenticator: { authenticate: async () => ({ sub: 'alice', iss: 'issuer' }) },
       ...(permissionsOf && {
         permissionResolver: {
@@ -489,7 +508,6 @@ describe('GatewayHandler: x-forward-permissions', () => {
         ? new CachingPermissionResolver(rawResolver, { ttlMs: 30_000, maxEntries: 100 })
         : rawResolver;
     const handler = new GatewayHandler({
-      project: 'identity',
       authenticator: { authenticate: async () => authenticatedUser },
       ...(permissionResolver && { permissionResolver }),
       routeTable: RouteTable.from(forwardRoutes),
@@ -561,26 +579,63 @@ describe('GatewayHandler: x-forward-permissions', () => {
     expect('permissions' in (calls[1].payload.user ?? {})).toBe(false);
   });
 
-  it('prevents clients or untrusted claims from injecting user.permissions', async () => {
+  it('prevents untrusted claims or headers from injecting user.permissions or extra claims', async () => {
+    const untrustedUser = {
+      sub: 'alice',
+      iss: 'issuer',
+      permissions: ['projects:manage-all'],
+      role: 'admin',
+    } as GatewayUser;
+
     const unflagged = build({
-      authenticatedUser: { sub: 'alice', iss: 'issuer', permissions: ['projects:manage-all'] },
+      authenticatedUser: untrustedUser,
       permissionsOf: async () => new Set(['projects:read-all']),
     });
-    await unflagged.handle('GET', '/directory/users', {
+    const unflaggedRes = await unflagged.handle('GET', '/directory/users', {
       headers: { 'x-permissions': 'projects:manage-all', 'x-user-permissions': 'projects:delete' },
-      body: { user: { permissions: ['projects:manage-all'] } },
     });
+    expect(unflaggedRes.status).toBe(200);
+    expect(unflagged.calls[0].payload.user).toEqual({ sub: 'alice', iss: 'issuer' });
     expect('permissions' in (unflagged.calls[0].payload.user ?? {})).toBe(false);
 
     const flagged = build({
-      authenticatedUser: { sub: 'alice', iss: 'issuer', permissions: ['projects:manage-all'] },
+      authenticatedUser: untrustedUser,
       permissionsOf: async () => new Set(['projects:read-all']),
     });
-    await flagged.handle('GET', '/projects', {
+    const flaggedRes = await flagged.handle('GET', '/projects', {
       headers: { 'x-permissions': 'projects:manage-all' },
+    });
+    expect(flaggedRes.status).toBe(200);
+    expect(flagged.calls[0].payload.user).toEqual({
+      sub: 'alice',
+      iss: 'issuer',
+      permissions: ['projects:read-all'],
+    });
+  });
+
+  it('rejects client attempts to spoof user via body or query with 400 VALIDATION_ERROR', async () => {
+    const { handle, calls } = build({
+      permissionsOf: async () => new Set(['projects:create', 'projects:read-all']),
+    });
+
+    const bodySpoof = await handle('POST', '/projects', {
       body: { user: { permissions: ['projects:manage-all'] } },
     });
-    expect(flagged.calls[0].payload.user?.permissions).toEqual(['projects:read-all']);
+    expect(bodySpoof.status).toBe(400);
+    expect(bodySpoof.body).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      detail: 'Invalid input fields',
+      details: { fields: ['user'] },
+    });
+
+    const querySpoof = await handle('GET', '/projects?user=admin');
+    expect(querySpoof.status).toBe(400);
+    expect(querySpoof.body).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      detail: 'Invalid input fields',
+      details: { fields: ['user'] },
+    });
+    expect(calls).toHaveLength(0);
   });
 
   it('fails closed with 503 when resolver fails or is missing on a flagged route with empty required permissions', async () => {
@@ -630,7 +685,6 @@ describe('GatewayHandler: CORS', () => {
     const { transport, calls } = fakeTransport(() => ({ ok: true }));
     const authenticate = jest.fn(async () => ({ sub: 'alice', iss: 'issuer' }));
     const handler = new GatewayHandler({
-      project: 'identity',
       authenticator: { authenticate },
       ...(corsOrigins && { corsOrigins }),
       routeTable: RouteTable.from([
@@ -703,5 +757,142 @@ describe('GatewayHandler: CORS', () => {
     expect(res.headers['access-control-allow-origin']).toBeUndefined();
     expect(res.headers.vary).toBeUndefined();
     expect((await handler.handle(preflight(ORIGIN))).status).toBe(405);
+  });
+});
+
+describe('GatewayHandler: flat input validation and security', () => {
+  it.each(['user', 'requestId', 'idempotencyKey'])(
+    'rejects reserved key %p in body with 400 VALIDATION_ERROR without dispatching',
+    async (key) => {
+      const { handle, calls } = setup();
+      const res = await handle({ method: 'POST', url: '/users', body: { name: 'Nam', [key]: 'spoofed' } });
+      expect(res.status).toBe(400);
+      expect(res.headers['content-type']).toBe('application/problem+json');
+      expect(res.body).toMatchObject({
+        status: 400,
+        code: 'VALIDATION_ERROR',
+        detail: 'Invalid input fields',
+        details: { fields: [key] },
+      });
+      expect(calls).toHaveLength(0);
+    },
+  );
+
+  it.each(['user', 'requestId', 'idempotencyKey'])(
+    'rejects reserved key %p in query with 400 VALIDATION_ERROR without dispatching',
+    async (key) => {
+      const { handle, calls } = setup();
+      const res = await handle({ method: 'GET', url: `/users/42?${key}=spoofed` });
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({
+        status: 400,
+        code: 'VALIDATION_ERROR',
+        detail: 'Invalid input fields',
+        details: { fields: [key] },
+      });
+      expect(calls).toHaveLength(0);
+    },
+  );
+
+  it('allows nested keys named like reserved gateway metadata inside body', async () => {
+    const { handle, calls } = setup();
+    const res = await handle({
+      method: 'POST',
+      url: '/users',
+      body: { filter: { user: 'alice', requestId: 'nested-ok' } },
+    });
+    expect(res.status).toBe(201);
+    expect(calls[0].payload).toMatchObject({ filter: { user: 'alice', requestId: 'nested-ok' } });
+  });
+
+  it.each(['__proto__', 'constructor', 'prototype'])(
+    'rejects top-level unsafe key %p in query without dispatching',
+    async (key) => {
+      const { handle, calls } = setup();
+      const res = await handle({ method: 'GET', url: `/users/42?${key}=evil` });
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({
+        status: 400,
+        code: 'VALIDATION_ERROR',
+        detail: 'Invalid input fields',
+        details: { fields: [key] },
+      });
+      expect(calls).toHaveLength(0);
+    },
+  );
+
+  it('rejects nested unsafe keys (__proto__, constructor, prototype) in JSON body', async () => {
+    const { handle, calls } = setup();
+    const body = JSON.parse(
+      '{"nested":{"__proto__":{"admin":true},"constructor":{"x":1}},"list":[{"prototype":{"y":2}}]}',
+    );
+    const res = await handle({ method: 'POST', url: '/users', body });
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({
+      status: 400,
+      code: 'VALIDATION_ERROR',
+      detail: 'Invalid input fields',
+      details: {
+        fields: ['list.0.prototype', 'nested.__proto__', 'nested.constructor'],
+      },
+    });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('handles Object.prototype property names in query safely without prototype pollution', async () => {
+    const { handle, calls } = setup();
+    const res = await handle({ method: 'GET', url: '/users/42?toString=abc' });
+    expect(res.status).toBe(200);
+    expect(calls[0].payload.toString).toBe('abc');
+  });
+
+  it.each([
+    ['null', null],
+    ['array', [1, 2]],
+    ['string', 'plain-text'],
+    ['number', 42],
+    ['boolean', true],
+  ])('rejects non-object body (%s) with 400 VALIDATION_ERROR', async (_label, body) => {
+    const { handle, calls } = setup();
+    const res = await handle({ method: 'POST', url: '/users', body });
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({
+      status: 400,
+      code: 'VALIDATION_ERROR',
+      detail: 'Invalid input fields',
+      details: { fields: ['body'] },
+    });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('rejects runtime name collisions across path, query, and body with sorted unique fields', async () => {
+    const { handle, calls } = setup();
+
+    const pathQuery = await handle({ method: 'GET', url: '/users/42?id=99' });
+    expect(pathQuery.status).toBe(400);
+    expect(pathQuery.body).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      detail: 'Invalid input fields',
+      details: { fields: ['id'] },
+    });
+
+    const pathBody = await handle({ method: 'POST', url: '/users/42', body: { id: '99' } });
+    expect(pathBody.status).toBe(400);
+    expect(pathBody.body).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: { fields: ['id'] },
+    });
+
+    const queryBody = await handle({
+      method: 'POST',
+      url: '/users?name=a&tag=1',
+      body: { name: 'b', requestId: 'spoof' },
+    });
+    expect(queryBody.status).toBe(400);
+    expect(queryBody.body).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: { fields: ['name', 'requestId'] },
+    });
+    expect(calls).toHaveLength(0);
   });
 });
