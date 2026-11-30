@@ -1,4 +1,5 @@
-import type { GatewayRequest } from './contracts';
+import { CachingPermissionResolver } from './auth/permission-resolver';
+import type { GatewayRequest, GatewayUser } from './contracts';
 import type { Instance, ServiceDiscovery } from './discovery/types';
 import { GatewayHandler, type GatewayLogger, type IncomingRequest } from './gateway-handler';
 import { RoundRobinBalancer } from './load-balancer';
@@ -414,6 +415,211 @@ describe('GatewayHandler: permission check', () => {
     const { handle, lookups } = build(async () => new Set());
     expect((await handle('GET', '/open')).status).toBe(200);
     expect(lookups).toEqual([]);
+  });
+});
+
+describe('GatewayHandler: x-forward-permissions', () => {
+  const forwardRoutes: RouteDefinition[] = [
+    {
+      method: 'get',
+      path: '/projects',
+      operationId: 'resource.projects.list',
+      successStatus: 200,
+      requiresAuth: true,
+      permissions: [],
+      forwardPermissions: true,
+    },
+    {
+      method: 'post',
+      path: '/projects',
+      operationId: 'resource.projects.create',
+      successStatus: 201,
+      requiresAuth: true,
+      permissions: ['projects:create'],
+      forwardPermissions: true,
+    },
+    {
+      method: 'get',
+      path: '/directory/users',
+      operationId: 'identity.directory.list',
+      successStatus: 200,
+      requiresAuth: true,
+      permissions: [],
+    },
+    {
+      method: 'get',
+      path: '/users',
+      operationId: 'identity.users.list',
+      successStatus: 200,
+      requiresAuth: true,
+      permissions: ['users:read'],
+    },
+    {
+      method: 'get',
+      path: '/public',
+      operationId: 'public.ping',
+      successStatus: 200,
+      requiresAuth: false,
+      forwardPermissions: true,
+    },
+  ];
+
+  function build({
+    permissionsOf,
+    authenticatedUser = { sub: 'alice', iss: 'issuer' },
+    useCache = false,
+  }: {
+    permissionsOf?: (id: string) => Promise<ReadonlySet<string>>;
+    authenticatedUser?: GatewayUser;
+    useCache?: boolean;
+  } = {}) {
+    const { transport, calls } = fakeTransport(() => ({ ok: true }));
+    const lookups: string[] = [];
+    const logs: string[] = [];
+    const rawResolver = permissionsOf
+      ? {
+          permissionsOf: async (id: string) => {
+            lookups.push(id);
+            return permissionsOf(id);
+          },
+        }
+      : undefined;
+    const permissionResolver =
+      rawResolver && useCache
+        ? new CachingPermissionResolver(rawResolver, { ttlMs: 30_000, maxEntries: 100 })
+        : rawResolver;
+    const handler = new GatewayHandler({
+      project: 'identity',
+      authenticator: { authenticate: async () => authenticatedUser },
+      ...(permissionResolver && { permissionResolver }),
+      routeTable: RouteTable.from(forwardRoutes),
+      discovery: fakeDiscovery([instance]),
+      transport,
+      balancer: new RoundRobinBalancer(),
+      rpcTimeoutMs: 1000,
+      maxAttempts: 1,
+      logger: { warn: (m) => logs.push(m), error: (m) => logs.push(m) },
+    });
+    const handle = (
+      method: string,
+      url: string,
+      opts: { headers?: Record<string, string>; body?: unknown } = {},
+    ) =>
+      handler.handle({
+        method,
+        url,
+        headers: { authorization: 'Bearer t', ...opts.headers },
+        body: opts.body,
+      });
+    return { handle, calls, lookups, logs };
+  }
+
+  it('resolves and forwards sorted user.permissions even when required permissions are empty', async () => {
+    const { handle, calls, lookups } = build({
+      permissionsOf: async () => new Set(['timesheets:approve', 'projects:create', 'projects:read-all']),
+    });
+    const res = await handle('GET', '/projects');
+    expect(res.status).toBe(200);
+    expect(lookups).toEqual(['alice']);
+    expect(calls[0].payload.user).toEqual({
+      sub: 'alice',
+      iss: 'issuer',
+      permissions: ['projects:create', 'projects:read-all', 'timesheets:approve'],
+    });
+  });
+
+  it('forwards an empty array when the user has no permissions on a flagged route', async () => {
+    const { handle, calls } = build({ permissionsOf: async () => new Set() });
+    const res = await handle('GET', '/projects');
+    expect(res.status).toBe(200);
+    expect(calls[0].payload.user?.permissions).toEqual([]);
+  });
+
+  it('resolves once when a route both requires and forwards permissions, and enforces 403', async () => {
+    const allowed = build({
+      permissionsOf: async () => new Set(['projects:read-all', 'projects:create']),
+    });
+    expect((await allowed.handle('POST', '/projects', { body: { key: 'PM' } })).status).toBe(201);
+    expect(allowed.lookups).toEqual(['alice']);
+    expect(allowed.calls[0].payload.user?.permissions).toEqual(['projects:create', 'projects:read-all']);
+
+    const denied = build({ permissionsOf: async () => new Set(['projects:read-all']) });
+    expect((await denied.handle('POST', '/projects', { body: { key: 'PM' } })).status).toBe(403);
+    expect(denied.calls).toHaveLength(0);
+  });
+
+  it('omits user.permissions on routes without x-forward-permissions', async () => {
+    const { handle, calls, lookups } = build({
+      permissionsOf: async () => new Set(['users:read', 'projects:manage-all']),
+    });
+    expect((await handle('GET', '/directory/users')).status).toBe(200);
+    expect(lookups).toEqual([]);
+    expect('permissions' in (calls[0].payload.user ?? {})).toBe(false);
+
+    expect((await handle('GET', '/users')).status).toBe(200);
+    expect(lookups).toEqual(['alice']);
+    expect('permissions' in (calls[1].payload.user ?? {})).toBe(false);
+  });
+
+  it('prevents clients or untrusted claims from injecting user.permissions', async () => {
+    const unflagged = build({
+      authenticatedUser: { sub: 'alice', iss: 'issuer', permissions: ['projects:manage-all'] },
+      permissionsOf: async () => new Set(['projects:read-all']),
+    });
+    await unflagged.handle('GET', '/directory/users', {
+      headers: { 'x-permissions': 'projects:manage-all', 'x-user-permissions': 'projects:delete' },
+      body: { user: { permissions: ['projects:manage-all'] } },
+    });
+    expect('permissions' in (unflagged.calls[0].payload.user ?? {})).toBe(false);
+
+    const flagged = build({
+      authenticatedUser: { sub: 'alice', iss: 'issuer', permissions: ['projects:manage-all'] },
+      permissionsOf: async () => new Set(['projects:read-all']),
+    });
+    await flagged.handle('GET', '/projects', {
+      headers: { 'x-permissions': 'projects:manage-all' },
+      body: { user: { permissions: ['projects:manage-all'] } },
+    });
+    expect(flagged.calls[0].payload.user?.permissions).toEqual(['projects:read-all']);
+  });
+
+  it('fails closed with 503 when resolver fails or is missing on a flagged route with empty required permissions', async () => {
+    const failing = build({
+      permissionsOf: async () => {
+        throw new Error('authz down');
+      },
+    });
+    const failedRes = await failing.handle('GET', '/projects');
+    expect(failedRes.status).toBe(503);
+    expect(failedRes.body).toMatchObject({ code: 'AUTHZ_UNAVAILABLE' });
+    expect(failing.calls).toHaveLength(0);
+
+    const missing = build();
+    const missingRes = await missing.handle('GET', '/projects');
+    expect(missingRes.status).toBe(503);
+    expect(missingRes.body).toMatchObject({ code: 'AUTHZ_UNAVAILABLE' });
+    expect(missing.calls).toHaveLength(0);
+  });
+
+  it('reuses the cached permission resolver across flagged requests', async () => {
+    const { handle, calls, lookups } = build({
+      permissionsOf: async () => new Set(['projects:read-all', 'projects:create']),
+      useCache: true,
+    });
+    expect((await handle('GET', '/projects')).status).toBe(200);
+    expect((await handle('POST', '/projects', { body: {} })).status).toBe(201);
+    expect(lookups).toEqual(['alice']);
+    expect(calls[0].payload.user?.permissions).toEqual(['projects:create', 'projects:read-all']);
+    expect(calls[1].payload.user?.permissions).toEqual(['projects:create', 'projects:read-all']);
+  });
+
+  it('never resolves or attaches permissions for public routes', async () => {
+    const { handle, calls, lookups } = build({
+      permissionsOf: async () => new Set(['projects:manage-all']),
+    });
+    expect((await handle('GET', '/public')).status).toBe(200);
+    expect(lookups).toEqual([]);
+    expect(calls[0].payload.user).toBeUndefined();
   });
 });
 

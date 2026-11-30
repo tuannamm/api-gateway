@@ -51,7 +51,10 @@ export async function buildGateway(config: GatewayConfig, logger?: GatewayLogger
   });
 
   const balancer = new RoundRobinBalancer();
-  const needsPermissions = spec.routes.some((r) => (r.permissions?.length ?? 0) > 0);
+  // Bật resolver nếu có ít nhất một route kiểm tra permission hoặc cần forward permission xuống service.
+  const needsPermissions = spec.routes.some(
+    (r) => (r.permissions?.length ?? 0) > 0 || r.forwardPermissions === true,
+  );
   const permissionResolver = needsPermissions
     ? new CachingPermissionResolver(
         new RpcPermissionResolver({

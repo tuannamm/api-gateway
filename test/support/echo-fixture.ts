@@ -27,7 +27,27 @@ class EchoFixtureController {
 
   @MessagePattern('authorization.access.resolve')
   permissions(@Payload() req: GatewayRequest) {
-    return { permissions: req.params.id === 'allowed' ? ['users:read'] : [] };
+    if (req.params.id === 'allowed') return { permissions: ['users:read'] };
+    if (req.params.id === 'pm-user') {
+      // Cố ý trả về chưa sắp xếp để kiểm tra gateway sort trước khi forward.
+      return { permissions: ['timesheets:read-all', 'projects:create'] };
+    }
+    return { permissions: [] };
+  }
+
+  @MessagePattern('resource.projects.list')
+  listProjects(@Payload() req: GatewayRequest) {
+    return { echo: req };
+  }
+
+  @MessagePattern('resource.projects.create')
+  createProject(@Payload() req: GatewayRequest) {
+    return { echo: req };
+  }
+
+  @MessagePattern('identity.directory.list')
+  listDirectory(@Payload() req: GatewayRequest) {
+    return { echo: req };
   }
 
   @MessagePattern('user.create')

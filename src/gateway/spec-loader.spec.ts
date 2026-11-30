@@ -224,6 +224,52 @@ describe('x-required-permissions', () => {
   });
 });
 
+describe('x-forward-permissions', () => {
+  const op = (extra: Record<string, unknown>) =>
+    extractRoutes(
+      doc({
+        '/x': {
+          get: { operationId: 'x.get', responses: ok.responses, ...extra },
+        },
+      }),
+    );
+
+  it('defaults to falsy when omitted or explicitly false', () => {
+    expect(op({ 'x-required-permissions': [] })[0].forwardPermissions).toBeUndefined();
+    expect(
+      op({ 'x-required-permissions': [], 'x-forward-permissions': false })[0]
+        .forwardPermissions,
+    ).toBeUndefined();
+  });
+
+  it('parses x-forward-permissions: true on an authenticated route', () => {
+    expect(
+      op({ 'x-required-permissions': [], 'x-forward-permissions': true })[0]
+        .forwardPermissions,
+    ).toBe(true);
+  });
+
+  it.each([
+    ['string', 'true'],
+    ['number', 1],
+    ['null', null],
+    ['array', []],
+    ['object', {}],
+  ])('rejects non-boolean value (%s)', async (_label, value) => {
+    const error = await expectSpecError(() =>
+      op({ 'x-required-permissions': [], 'x-forward-permissions': value }),
+    );
+    expect(error.issues[0]).toMatch(/x-forward-permissions must be a boolean/);
+  });
+
+  it('rejects enabling x-forward-permissions on a public route', async () => {
+    const error = await expectSpecError(() =>
+      op({ security: [], 'x-forward-permissions': true }),
+    );
+    expect(error.issues[0]).toMatch(/public route/);
+  });
+});
+
 describe('pickSuccessStatus', () => {
   it.each([
     [{ '200': {}, '201': {} }, 200],
@@ -313,5 +359,90 @@ describe('identity contract', () => {
        "authorization.users.getRole GET /users/{id}/role",
      ]
     `);
+  });
+
+  it('loads the identity directory route without forwarding permissions', async () => {
+    const { routes } = await loadSpec(
+      path.join(process.cwd(), 'specs/identity/openapi.yml'),
+    );
+    const route = routes.find((r) => r.operationId === 'identity.directory.list');
+    expect(route).toEqual({
+      method: 'get',
+      path: '/directory/users',
+      operationId: 'identity.directory.list',
+      successStatus: 200,
+      requiresAuth: true,
+      permissions: [],
+    });
+  });
+
+  it('maps every resource.* route to CONTRACT section 4 with x-forward-permissions: true', async () => {
+    const { routes } = await loadSpec(
+      path.join(process.cwd(), 'specs/identity/openapi.yml'),
+    );
+
+    const expected: Array<
+      [string, string, string, string[], number]
+    > = [
+      // Projects
+      ['resource.projects.list', 'get', '/projects', [], 200],
+      ['resource.projects.create', 'post', '/projects', ['projects:create'], 201],
+      ['resource.projects.get', 'get', '/projects/{projectId}', [], 200],
+      ['resource.projects.update', 'patch', '/projects/{projectId}', [], 200],
+      ['resource.projects.archive', 'post', '/projects/{projectId}/archive', ['projects:manage-all'], 200],
+      ['resource.projects.restore', 'post', '/projects/{projectId}/restore', ['projects:manage-all'], 200],
+      ['resource.projects.delete', 'delete', '/projects/{projectId}', ['projects:delete'], 204],
+      ['resource.projects.setManager', 'put', '/projects/{projectId}/manager', ['projects:manage-all'], 200],
+      // Members
+      ['resource.projects.members.list', 'get', '/projects/{projectId}/members', [], 200],
+      ['resource.projects.members.add', 'post', '/projects/{projectId}/members', [], 201],
+      ['resource.projects.members.remove', 'post', '/projects/{projectId}/members/{userId}/remove', [], 200],
+      // Tasks
+      ['resource.tasks.list', 'get', '/projects/{projectId}/tasks', [], 200],
+      ['resource.tasks.listMine', 'get', '/me/tasks', [], 200],
+      ['resource.tasks.create', 'post', '/projects/{projectId}/tasks', [], 201],
+      ['resource.tasks.get', 'get', '/tasks/{taskId}', [], 200],
+      ['resource.tasks.update', 'patch', '/tasks/{taskId}', [], 200],
+      ['resource.tasks.changeStatus', 'post', '/tasks/{taskId}/status', [], 200],
+      ['resource.tasks.assign', 'put', '/tasks/{taskId}/assignee', [], 200],
+      ['resource.tasks.delete', 'delete', '/tasks/{taskId}', [], 204],
+      // Time entries
+      ['resource.timeEntries.listMine', 'get', '/me/time-entries', [], 200],
+      ['resource.timeEntries.create', 'post', '/me/time-entries', [], 201],
+      ['resource.timeEntries.update', 'patch', '/time-entries/{entryId}', [], 200],
+      ['resource.timeEntries.delete', 'delete', '/time-entries/{entryId}', [], 204],
+      ['resource.timeEntries.listByProject', 'get', '/projects/{projectId}/time-entries', [], 200],
+      // Timesheets
+      ['resource.timesheets.getMine', 'get', '/me/timesheets/{weekStart}', [], 200],
+      ['resource.timesheets.submit', 'post', '/me/timesheets/{weekStart}/submit', [], 200],
+      ['resource.timesheets.list', 'get', '/timesheets', ['timesheets:read-all'], 200],
+      ['resource.timesheets.get', 'get', '/timesheets/{timesheetId}', ['timesheets:read-all'], 200],
+      ['resource.timesheets.approve', 'post', '/timesheets/{timesheetId}/approve', ['timesheets:approve'], 200],
+      ['resource.timesheets.reject', 'post', '/timesheets/{timesheetId}/reject', ['timesheets:approve'], 200],
+      ['resource.timesheets.reopen', 'post', '/timesheets/{timesheetId}/reopen', ['timesheets:approve'], 200],
+    ];
+
+    const resourceRoutes = routes.filter((r) =>
+      r.operationId.startsWith('resource.'),
+    );
+    expect(resourceRoutes).toHaveLength(expected.length);
+
+    for (const [operationId, method, routePath, permissions, successStatus] of expected) {
+      expect(resourceRoutes).toContainEqual({
+        method,
+        path: routePath,
+        operationId,
+        successStatus,
+        requiresAuth: true,
+        permissions,
+        forwardPermissions: true,
+      });
+    }
+
+    // Các route không phải resource.* giữ nguyên không bật x-forward-permissions.
+    const nonResourceFlagged = routes.filter(
+      (r) => !r.operationId.startsWith('resource.') && r.forwardPermissions,
+    );
+    expect(nonResourceFlagged).toEqual([]);
   });
 });

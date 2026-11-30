@@ -54,7 +54,7 @@ export interface GatewayHandlerOptions {
    * Chỉ nhận origin chính xác (không có ký tự đại diện): gateway dùng header Authorization.
    */
   corsOrigins?: readonly string[];
-  /** Nguồn permission của user. Bắt buộc nếu có route khai báo x-required-permissions khác rỗng. */
+  /** Nguồn permission của user. Bắt buộc nếu có route khai báo x-required-permissions khác rỗng hoặc x-forward-permissions: true. */
   permissionResolver?: PermissionResolver;
   routeTable: RouteTable;
   discovery: ServiceDiscovery;
@@ -91,10 +91,16 @@ export class GatewayHandler {
   /**
    * Từ chối mặc định: thiếu bất kỳ permission nào → 403; không tra được → 503 (fail closed).
    * Thông báo 403 không liệt kê permission cần thiết để không lộ cấu trúc phân quyền.
+   * Khi route bật `forwardPermissions`, luôn tra permission (kể cả khi required rỗng) và trả danh sách đã sắp xếp.
    */
-  private async authorize(route: RouteDefinition, user: GatewayUser | undefined, requestId: string) {
+  private async authorize(
+    route: RouteDefinition,
+    user: GatewayUser | undefined,
+    requestId: string,
+  ): Promise<string[] | undefined> {
     const required = route.permissions ?? [];
-    if (required.length === 0) return;
+    const shouldForward = route.requiresAuth !== false && route.forwardPermissions === true;
+    if (required.length === 0 && !shouldForward) return undefined;
     const resolver = this.options.permissionResolver;
     if (!user || !resolver) {
       this.logger.error(`[${requestId}] "${route.operationId}" requires permissions but no resolver/user is available`);
@@ -110,6 +116,8 @@ export class GatewayHandler {
     if (!required.every((key) => granted.has(key))) {
       throw new GatewayError(403, 'FORBIDDEN', 'You do not have permission to perform this operation');
     }
+    // Sắp xếp ổn định để service không phụ thuộc thứ tự lặp của Set.
+    return shouldForward ? [...granted].sort() : undefined;
   }
 
   /**
@@ -184,12 +192,20 @@ export class GatewayHandler {
       }
       const { route, params } = match;
 
-      const user = route.requiresAuth !== false
+      const authenticatedUser = route.requiresAuth !== false
         ? await this.authenticate(request.headers.authorization)
         : undefined;
 
       // Phân quyền: permission lấy từ nguồn tin cậy theo user.sub, KHÔNG bao giờ từ request.
-      await this.authorize(route, user, requestId);
+      const forwardedPermissions = await this.authorize(route, authenticatedUser, requestId);
+
+      // Dựng lại object user từ đầu: bảo đảm route không bật cờ sẽ không bao giờ có trường permissions.
+      let user: GatewayUser | undefined;
+      if (authenticatedUser) {
+        const claims = { ...authenticatedUser };
+        delete claims.permissions;
+        user = forwardedPermissions ? { ...claims, permissions: forwardedPermissions } : claims;
+      }
 
       // 2. Payload: dựng từ đầu, chỉ những gì hợp đồng cho phép (allowlist).
       const payload: GatewayRequest = {

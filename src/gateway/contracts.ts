@@ -15,7 +15,12 @@
 /** Danh tính người gọi, gateway lấy từ JWT đã verify (Bước 4). */
 export interface GatewayUser {
   sub: string;
-  /** Gateway KHÔNG đưa role/permission từ JWT xuống service: quyền do w-authorization quyết định (xem PermissionResolver). */
+  /**
+   * Chỉ có trên route bật `x-forward-permissions: true`.
+   * Chứa danh sách permission đã sắp xếp do gateway tự tra từ w-authorization
+   * (qua PermissionResolver có cache), KHÔNG bao giờ lấy từ JWT hay request của client.
+   */
+  permissions?: string[];
   [claim: string]: unknown;
 }
 

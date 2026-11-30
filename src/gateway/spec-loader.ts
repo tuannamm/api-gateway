@@ -120,7 +120,8 @@ export function extractRoutes(
 
       const requiresAuth = !(operation.security?.length === 0 || (operation.security === undefined && api.security?.length === 0));
       const permissions = readPermissions(operation, requiresAuth, where, issues);
-      if (permissions === 'invalid') continue;
+      const forwardPermissions = readForwardPermissions(operation, requiresAuth, where, issues);
+      if (permissions === 'invalid' || forwardPermissions === 'invalid') continue;
 
       routes.push({
         method,
@@ -129,6 +130,7 @@ export function extractRoutes(
         successStatus: pickSuccessStatus(operation.responses),
         requiresAuth,
         ...(permissions && { permissions }),
+        ...(forwardPermissions && { forwardPermissions }),
       });
     }
   }
@@ -139,6 +141,31 @@ export function extractRoutes(
 
 const PERMISSION_KEY = /^[a-z][a-z0-9-]*:[a-z][a-z0-9-]*$/;
 export const PERMISSIONS_EXTENSION = 'x-required-permissions';
+export const FORWARD_PERMISSIONS_EXTENSION = 'x-forward-permissions';
+
+/**
+ * Đọc `x-forward-permissions` (boolean, mặc định false).
+ * Dùng cho route cần service nhận danh sách permission đã tra từ w-authorization để kiểm tra
+ * quy tắc theo dữ liệu (VD: có `projects:manage-all` hay là PM của project).
+ */
+function readForwardPermissions(
+  operation: OpenAPIV3.OperationObject,
+  requiresAuth: boolean,
+  where: string,
+  issues: string[],
+): boolean | 'invalid' {
+  const raw = (operation as Record<string, unknown>)[FORWARD_PERMISSIONS_EXTENSION];
+  if (raw === undefined) return false;
+  if (typeof raw !== 'boolean') {
+    issues.push(`${where}: ${FORWARD_PERMISSIONS_EXTENSION} must be a boolean.`);
+    return 'invalid';
+  }
+  if (!requiresAuth && raw) {
+    issues.push(`${where}: public route (security: []) must not enable ${FORWARD_PERMISSIONS_EXTENSION}.`);
+    return 'invalid';
+  }
+  return raw;
+}
 
 /**
  * Đọc `x-required-permissions`. Từ chối mặc định:

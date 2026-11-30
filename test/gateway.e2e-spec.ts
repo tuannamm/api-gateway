@@ -3,6 +3,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import path from 'node:path';
 import { createGatewayApp } from '../src/create-app';
 import {
+  CachingPermissionResolver,
   GatewayHandler,
   RpcPermissionResolver,
   loadSpec,
@@ -171,5 +172,107 @@ describe('Gateway (e2e)', () => {
     expect(broken.statusCode).toBe(400);
     expect(broken.headers['content-type']).toContain('application/problem+json');
     expect(broken.json()).toMatchObject({ code: 'BAD_REQUEST' });
+  });
+
+  it('forwards sorted permissions over TCP for resource.* routes from the real identity spec', async () => {
+    const resourcePort = await getFreePort();
+    const resourceEcho = await startEchoFixture(resourcePort);
+    const transport = new TcpTransport();
+    const inst: Instance = { service: 'resource', id: 'resource-1', host: '127.0.0.1', port: resourcePort };
+    const discovery: ServiceDiscovery = { resolve: async () => [inst] };
+
+    const identitySpec = await loadSpec(path.resolve(__dirname, '../specs/identity/openapi.yml'));
+    const resolver = new CachingPermissionResolver(
+      new RpcPermissionResolver({
+        project: 'identity',
+        discovery,
+        transport,
+        balancer: new RoundRobinBalancer(),
+        timeoutMs: 300,
+        maxAttempts: 1,
+      }),
+      { ttlMs: 30_000, maxEntries: 100 },
+    );
+    const resourceGateway: Gateway = {
+      config: {
+        project: 'identity',
+        specsDir: '',
+        specPath: '',
+        discovery: { url: 'http://registry.invalid', pollIntervalMs: 3_000 },
+        rpcTimeoutMs: 300,
+        bodyLimit: 1024,
+        failoverMaxAttempts: 1,
+        corsOrigins: [],
+        authz: { cacheTtlMs: 30_000, cacheMaxEntries: 100 },
+        port: 0,
+      },
+      spec: identitySpec,
+      transport,
+      discovery,
+      unservedPatterns: [],
+      handler: new GatewayHandler({
+        project: 'identity',
+        routeTable: RouteTable.from(identitySpec.routes),
+        discovery,
+        transport,
+        balancer: new RoundRobinBalancer(),
+        rpcTimeoutMs: 300,
+        maxAttempts: 1,
+        authenticator: { authenticate: async (header) => ({ sub: String(header), iss: 'test' }) },
+        permissionResolver: resolver,
+      }),
+    };
+
+    const resourceApp = await createGatewayApp(resourceGateway);
+    await resourceApp.init();
+    await resourceApp.getHttpAdapter().getInstance().ready();
+    try {
+      // Route resource.* với x-required-permissions: [] vẫn tra và forward permissions đã sắp xếp.
+      const listRes = await resourceApp.inject({
+        method: 'GET',
+        url: '/projects?status=active',
+        headers: { authorization: 'pm-user', 'x-permissions': 'projects:manage-all' },
+      });
+      expect(listRes.statusCode).toBe(200);
+      expect(listRes.json().echo.user).toEqual({
+        sub: 'pm-user',
+        iss: 'test',
+        permissions: ['projects:create', 'timesheets:read-all'],
+      });
+
+      // Route resource.* có yêu cầu permission: vừa kiểm tra vừa forward cùng tập quyền và Idempotency-Key.
+      const createAllowed = await resourceApp.inject({
+        method: 'POST',
+        url: '/projects',
+        headers: { authorization: 'pm-user', 'idempotency-key': 'idem-proj-1' },
+        payload: { key: 'PM', name: 'Project Management', managerId: 'pm-user' },
+      });
+      expect(createAllowed.statusCode).toBe(201);
+      expect(createAllowed.json().echo.user.permissions).toEqual([
+        'projects:create',
+        'timesheets:read-all',
+      ]);
+      expect(createAllowed.json().echo.meta.idempotencyKey).toBe('idem-proj-1');
+
+      const createDenied = await resourceApp.inject({
+        method: 'POST',
+        url: '/projects',
+        headers: { authorization: 'denied' },
+        payload: { key: 'PM', name: 'Project Management', managerId: 'pm-user' },
+      });
+      expect(createDenied.statusCode).toBe(403);
+
+      // Route directory không gắn x-forward-permissions: không forward user.permissions.
+      const dirRes = await resourceApp.inject({
+        method: 'GET',
+        url: '/directory/users?search=nam',
+        headers: { authorization: 'pm-user' },
+      });
+      expect(dirRes.statusCode).toBe(200);
+      expect('permissions' in dirRes.json().echo.user).toBe(false);
+    } finally {
+      await resourceApp.close();
+      await resourceEcho.close();
+    }
   });
 });
