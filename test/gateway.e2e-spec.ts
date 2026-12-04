@@ -307,12 +307,16 @@ describe('Gateway (e2e)', () => {
       // Route resource.* với x-required-permissions: [] vẫn tra và forward permissions đã sắp xếp.
       const listRes = await resourceApp.inject({
         method: 'GET',
-        url: '/projects?status=active',
+        url: '/projects?status=active&sort=name&order=asc&limit=20&cursor=eyJ2IjoxfQ',
         headers: { authorization: 'pm-user', 'x-permissions': 'projects:manage-all' },
       });
       expect(listRes.statusCode).toBe(200);
       expect(listRes.json().echo).toMatchObject({
         status: 'active',
+        sort: 'name',
+        order: 'asc',
+        limit: '20',
+        cursor: 'eyJ2IjoxfQ',
         requestId: listRes.headers['x-request-id'],
         user: {
           sub: 'pm-user',
@@ -321,6 +325,21 @@ describe('Gateway (e2e)', () => {
         },
       });
       expect(listRes.json().echo.meta).toBeUndefined();
+
+      const anchorId = '00000000-0000-4000-8000-000000000042';
+      const anchorRes = await resourceApp.inject({
+        method: 'GET',
+        url: `/projects?status=active&sort=key&order=desc&limit=10&anchor=${anchorId}`,
+        headers: { authorization: 'pm-user' },
+      });
+      expect(anchorRes.statusCode).toBe(200);
+      expect(anchorRes.json().echo).toMatchObject({
+        status: 'active',
+        sort: 'key',
+        order: 'desc',
+        limit: '10',
+        anchor: anchorId,
+      });
 
       // Route resource.* có yêu cầu permission: vừa kiểm tra vừa forward cùng tập quyền và Idempotency-Key phẳng.
       const createAllowed = await resourceApp.inject({

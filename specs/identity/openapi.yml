@@ -730,6 +730,44 @@
           "myRole"
         ]
       },
+      "PageInfo": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "hasNext": {
+            "type": "boolean"
+          },
+          "hasPrev": {
+            "type": "boolean"
+          },
+          "nextCursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "nullable": true
+          },
+          "prevCursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "nullable": true
+          }
+        },
+        "required": [
+          "limit",
+          "hasNext",
+          "hasPrev",
+          "nextCursor",
+          "prevCursor"
+        ]
+      },
       "ProjectPage": {
         "type": "object",
         "additionalProperties": false,
@@ -740,25 +778,13 @@
               "$ref": "#/components/schemas/Project"
             }
           },
-          "total": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "page": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "limit": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100
+          "pageInfo": {
+            "$ref": "#/components/schemas/PageInfo"
           }
         },
         "required": [
           "items",
-          "total",
-          "page",
-          "limit"
+          "pageInfo"
         ]
       },
       "CreateProject": {
@@ -1053,25 +1079,13 @@
               "$ref": "#/components/schemas/Task"
             }
           },
-          "total": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "page": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "limit": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100
+          "pageInfo": {
+            "$ref": "#/components/schemas/PageInfo"
           }
         },
         "required": [
           "items",
-          "total",
-          "page",
-          "limit"
+          "pageInfo"
         ]
       },
       "CreateTask": {
@@ -1270,7 +1284,7 @@
           "updatedAt"
         ]
       },
-      "TimeEntryList": {
+      "TimeEntryPage": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
@@ -1279,10 +1293,14 @@
             "items": {
               "$ref": "#/components/schemas/TimeEntry"
             }
+          },
+          "pageInfo": {
+            "$ref": "#/components/schemas/PageInfo"
           }
         },
         "required": [
-          "items"
+          "items",
+          "pageInfo"
         ]
       },
       "CreateTimeEntry": {
@@ -1450,25 +1468,13 @@
               "$ref": "#/components/schemas/Timesheet"
             }
           },
-          "total": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "page": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "limit": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100
+          "pageInfo": {
+            "$ref": "#/components/schemas/PageInfo"
           }
         },
         "required": [
           "items",
-          "total",
-          "page",
-          "limit"
+          "pageInfo"
         ]
       },
       "ApproveTimesheet": {
@@ -3461,12 +3467,28 @@
             }
           },
           {
-            "name": "page",
+            "name": "sort",
             "in": "query",
             "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "default": 1
+              "type": "string",
+              "enum": [
+                "createdAt",
+                "name",
+                "key"
+              ],
+              "default": "createdAt"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
             }
           },
           {
@@ -3477,6 +3499,24 @@
               "minimum": 1,
               "maximum": 100,
               "default": 10
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1051,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          },
+          {
+            "name": "anchor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -4430,12 +4470,27 @@
             }
           },
           {
-            "name": "page",
+            "name": "sort",
             "in": "query",
             "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "default": 1
+              "type": "string",
+              "enum": [
+                "number",
+                "createdAt"
+              ],
+              "default": "number"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
             }
           },
           {
@@ -4446,6 +4501,24 @@
               "minimum": 1,
               "maximum": 100,
               "default": 10
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 290,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          },
+          {
+            "name": "anchor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -4623,12 +4696,27 @@
             }
           },
           {
-            "name": "page",
+            "name": "sort",
             "in": "query",
             "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "default": 1
+              "type": "string",
+              "enum": [
+                "number",
+                "createdAt"
+              ],
+              "default": "number"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
             }
           },
           {
@@ -4639,6 +4727,24 @@
               "minimum": 1,
               "maximum": 100,
               "default": 10
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 290,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          },
+          {
+            "name": "anchor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -5121,6 +5227,57 @@
               "format": "date",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "workDate"
+              ],
+              "default": "workDate"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 335,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          },
+          {
+            "name": "anchor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -5129,7 +5286,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TimeEntryList"
+                  "$ref": "#/components/schemas/TimeEntryPage"
                 }
               }
             }
@@ -5444,6 +5601,57 @@
               "minLength": 1,
               "maxLength": 128
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "workDate"
+              ],
+              "default": "workDate"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 335,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          },
+          {
+            "name": "anchor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -5452,7 +5660,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TimeEntryList"
+                  "$ref": "#/components/schemas/TimeEntryPage"
                 }
               }
             }
@@ -5684,12 +5892,26 @@
             }
           },
           {
-            "name": "page",
+            "name": "sort",
             "in": "query",
             "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "default": 1
+              "type": "string",
+              "enum": [
+                "weekStart"
+              ],
+              "default": "weekStart"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
             }
           },
           {
@@ -5700,6 +5922,24 @@
               "minimum": 1,
               "maximum": 100,
               "default": 10
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 334,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          },
+          {
+            "name": "anchor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
