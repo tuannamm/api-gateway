@@ -26,6 +26,9 @@
     },
     {
       "path": "../lib-infrastructure/libs/gateway-rpc"
+    },
+    {
+      "path": "../lib-infrastructure/libs/jest-preset"
     }
   ]
 }

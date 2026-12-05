@@ -15,12 +15,13 @@
     "start:prod": "node dist/main",
     "lint": "oxlint src/ test/",
     "typecheck": "tsc --noEmit",
-    "test": "NODE_OPTIONS=--experimental-vm-modules jest",
-    "test:watch": "jest --watch",
-    "test:cov": "jest --coverage",
-    "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "NODE_OPTIONS=--experimental-vm-modules jest --config ./test/jest-e2e.json --runInBand",
-    "docs:knowledge": "node scripts/build-knowledge-html.mjs"
+    "test": "node -e \"require('@lib-infrastructure/jest-preset/run-jest')\" -- --config jest.config.cjs",
+    "test:watch": "node -e \"require('@lib-infrastructure/jest-preset/run-jest')\" -- --config jest.config.cjs --watch",
+    "test:cov": "node -e \"require('@lib-infrastructure/jest-preset/run-jest')\" -- --config jest.config.cjs --coverage --runInBand",
+    "test:debug": "node -e \"require('@lib-infrastructure/jest-preset/run-jest')\" -- --inspect-brk --config jest.config.cjs --runInBand",
+    "test:e2e": "node -e \"require('@lib-infrastructure/jest-preset/run-jest')\" -- --config jest.e2e.config.cjs --runInBand",
+    "docs:knowledge": "node scripts/build-knowledge-html.mjs",
+    "test:integration": "node -e \"require('@lib-infrastructure/jest-preset/run-jest')\" -- --config jest.integration.config.cjs --runInBand --passWithNoTests"
   },
   "dependencies": {
     "@apidevtools/swagger-parser": "^13.1.0",
@@ -53,7 +54,8 @@
     "ts-loader": "^9.5.2",
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
-    "typescript": "^6.0.2"
+    "typescript": "^6.0.2",
+    "@lib-infrastructure/jest-preset": "^0.0.1"
   },
   "engines": {
     "node": ">=24.9.0"
@@ -61,30 +63,27 @@
   "nx": {
     "targets": {
       "test": {
+        "dependsOn": [],
         "cache": false
       },
       "test:e2e": {
-        "dependsOn": [
-          "build"
-        ],
+        "dependsOn": [],
         "cache": false
       },
       "test:cov": {
-        "dependsOn": [
-          "^build"
-        ],
+        "dependsOn": [],
         "cache": false
       },
       "test:watch": {
-        "dependsOn": [
-          "^build"
-        ],
+        "dependsOn": [],
         "cache": false
       },
       "test:debug": {
-        "dependsOn": [
-          "^build"
-        ],
+        "dependsOn": [],
+        "cache": false
+      },
+      "test:integration": {
+        "dependsOn": [],
         "cache": false
       }
     }

@@ -41,7 +41,8 @@ describe('gateway-rpc import boundary', () => {
 
   it('imports @lib-infrastructure/gateway-rpc root entry without loading NestJS or class-validator/transformer', () => {
     const script = [
-      "const rpc = require('@lib-infrastructure/gateway-rpc');",
+      "require('ts-node/register/transpile-only');",
+      "const rpc = require('../lib-infrastructure/libs/gateway-rpc/src/index.ts');",
       "if (typeof rpc.buildGatewayData !== 'function' || typeof rpc.findSpecNameIssues !== 'function') {",
       "  throw new Error('Missing expected root exports');",
       '}',
