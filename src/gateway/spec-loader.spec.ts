@@ -441,7 +441,7 @@ describe('identity contract', () => {
 
     // Các route không phải resource.* giữ nguyên không bật x-forward-permissions.
     const nonResourceFlagged = routes.filter(
-      (r) => !r.operationId.startsWith('resource.') && r.forwardPermissions,
+      (r) => !r.operationId.startsWith('resource.') && r.operationId !== 'projects.activities.list' && r.forwardPermissions,
     );
     expect(nonResourceFlagged).toEqual([]);
   });
@@ -653,4 +653,24 @@ describe('input field name validation (findSpecNameIssues)', () => {
     const spec = await loadSpec(path.resolve(__dirname, '../../specs/example/openapi.yml'));
     expect(spec.routes.length).toBeGreaterThan(0);
   });
+});
+
+it('loads admin and project activity routes with their access policies', async () => {
+  const spec = await loadSpec(
+    path.resolve(__dirname, '../../specs/identity/openapi.yml'),
+  );
+  expect(spec.routes).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        path: '/activities',
+        operationId: 'activity.list',
+        permissions: ['activities:read-all'],
+      }),
+      expect.objectContaining({
+        path: '/projects/{projectId}/activities',
+        operationId: 'projects.activities.list',
+        forwardPermissions: true,
+      }),
+    ]),
+  );
 });
