@@ -1,11 +1,98 @@
 import path from 'node:path';
-import type { OpenAPI } from 'openapi-types';
+import SwaggerParser from '@apidevtools/swagger-parser';
+import { FastifyAdapter } from '@nestjs/platform-fastify';
+import type { OpenAPI, OpenAPIV3 } from 'openapi-types';
 import { SpecValidationError } from './errors';
 import { extractRoutes, loadSpec, pickSuccessStatus } from './spec-loader';
 
 const FIXTURES = path.resolve(__dirname, '../../test/fixtures/specs');
 const fixture = (project: string) =>
   path.join(FIXTURES, project, 'openapi.yml');
+
+describe('resource review response schemas', () => {
+  const adapter = new FastifyAdapter({
+    ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
+  });
+  const app = adapter.getInstance();
+  const reviewedBy = '9ec622d1-e55d-49fb-b238-83b458364547';
+  const reviewedAt = '2026-12-08T09:00:00.000Z';
+  const task = {
+    id: 'b8046843-8897-4b96-a71d-a71308d603bf',
+    projectId: 'a15e5941-f560-471f-95f5-e52b446767f0',
+    projectKey: 'RM',
+    number: 1,
+    key: 'RM-1',
+    title: 'Review task',
+    status: 'in_review',
+    priority: 'medium',
+    assigneeId: reviewedBy,
+    reporterId: reviewedBy,
+    labels: [],
+    createdAt: reviewedAt,
+    updatedAt: reviewedAt,
+    version: 1,
+  };
+  const timesheet = {
+    id: '9bb90047-a094-41b0-bdb9-d08a1a168555',
+    userId: reviewedBy,
+    weekStart: '2026-12-07',
+    weekEnd: '2026-12-13',
+    status: 'approved',
+    totalMinutes: 0,
+    dailyMinutes: {},
+    version: 1,
+  };
+
+  beforeAll(async () => {
+    const spec = await SwaggerParser.dereference(
+      path.resolve(__dirname, '../../specs/identity/openapi.yml'),
+    ) as OpenAPIV3.Document;
+    for (const name of ['Task', 'Timesheet']) {
+      app.post(`/${name}`, {
+        schema: { body: spec.components!.schemas![name] },
+      }, async (request) => request.body);
+    }
+    await app.ready();
+  });
+
+  afterAll(async () => adapter.close());
+
+  it.each(['in_review', 'in_progress'])('accepts a task without review fields in %s', async (status) => {
+    const payload = { ...task, status };
+    const response = await app.inject({ method: 'POST', url: '/Task', payload });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(payload);
+  });
+
+  it.each([
+    ['Task', { ...task, status: 'done' }],
+    ['Task', { ...task, status: 'in_progress' }],
+    ['Timesheet', timesheet],
+  ])('accepts %s review metadata and a 1000-character note', async (name, resource) => {
+    const payload = { ...resource, reviewedBy, reviewedAt, reviewNote: 'x'.repeat(1000) };
+    const response = await app.inject({ method: 'POST', url: `/${name}`, payload });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(payload);
+  });
+
+  it.each([['Task', task], ['Timesheet', timesheet]])('rejects a %s review note over 1000 characters', async (name, resource) => {
+    const response = await app.inject({
+      method: 'POST', url: `/${name}`,
+      payload: { ...resource, reviewNote: 'x'.repeat(1001) },
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it.each([
+    { reviewedBy: 'not-a-uuid' },
+    { reviewedAt: 'not-a-date-time' },
+  ])('rejects invalid task review metadata %j', async (review) => {
+    const response = await app.inject({
+      method: 'POST', url: '/Task', payload: { ...task, ...review },
+    });
+    expect(response.statusCode).toBe(400);
+  });
+});
 
 /** Chạy fn, bắt buộc nó ném SpecValidationError, trả về lỗi để kiểm tra chi tiết. */
 async function expectSpecError(
@@ -376,6 +463,14 @@ describe('identity contract', () => {
     });
   });
 
+  it.each(['approve', 'reject', 'reopen'])('does not expose the retired timesheet %s route', async (action) => {
+    const { routes } = await loadSpec(
+      path.join(process.cwd(), 'specs/identity/openapi.yml'),
+    );
+    expect(routes.some((route) => route.path === `/timesheets/{timesheetId}/${action}`)).toBe(false);
+    expect(routes.some((route) => route.operationId === `resource.timesheets.${action}`)).toBe(false);
+  });
+
   it('maps every resource.* route to CONTRACT section 4 with x-forward-permissions: true', async () => {
     const { routes } = await loadSpec(
       path.join(process.cwd(), 'specs/identity/openapi.yml'),
@@ -417,9 +512,6 @@ describe('identity contract', () => {
       ['resource.timesheets.submit', 'post', '/me/timesheets/{weekStart}/submit', [], 200],
       ['resource.timesheets.list', 'get', '/timesheets', ['timesheets:read-all'], 200],
       ['resource.timesheets.get', 'get', '/timesheets/{timesheetId}', ['timesheets:read-all'], 200],
-      ['resource.timesheets.approve', 'post', '/timesheets/{timesheetId}/approve', ['timesheets:approve'], 200],
-      ['resource.timesheets.reject', 'post', '/timesheets/{timesheetId}/reject', ['timesheets:approve'], 200],
-      ['resource.timesheets.reopen', 'post', '/timesheets/{timesheetId}/reopen', ['timesheets:approve'], 200],
     ];
 
     const resourceRoutes = routes.filter((r) =>

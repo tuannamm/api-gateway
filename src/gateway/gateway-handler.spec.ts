@@ -534,7 +534,7 @@ describe('GatewayHandler: x-forward-permissions', () => {
 
   it('resolves and forwards sorted user.permissions even when required permissions are empty', async () => {
     const { handle, calls, lookups } = build({
-      permissionsOf: async () => new Set(['timesheets:approve', 'projects:create', 'projects:read-all']),
+      permissionsOf: async () => new Set(['timesheets:read-all', 'projects:create', 'projects:read-all']),
     });
     const res = await handle('GET', '/projects');
     expect(res.status).toBe(200);
@@ -542,7 +542,7 @@ describe('GatewayHandler: x-forward-permissions', () => {
     expect(calls[0].payload.user).toEqual({
       sub: 'alice',
       iss: 'issuer',
-      permissions: ['projects:create', 'projects:read-all', 'timesheets:approve'],
+      permissions: ['projects:create', 'projects:read-all', 'timesheets:read-all'],
     });
   });
 
