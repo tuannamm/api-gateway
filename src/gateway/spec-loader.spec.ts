@@ -441,10 +441,26 @@ describe('identity contract', () => {
 
     // Các route không phải resource.* giữ nguyên không bật x-forward-permissions.
     const nonResourceFlagged = routes.filter(
-      (r) => !r.operationId.startsWith('resource.') && r.operationId !== 'projects.activities.list' && r.forwardPermissions,
+      (r) => !r.operationId.startsWith('resource.') && !r.operationId.startsWith('approval.') && r.operationId !== 'projects.activities.list' && r.forwardPermissions,
     );
     expect(nonResourceFlagged).toEqual([]);
   });
+});
+
+it('loads all six approval routes and forwards permissions', async () => {
+  const spec = await loadSpec(path.resolve(__dirname, '../../specs/identity/openapi.yml'));
+  const routes = spec.routes.filter((r) => r.operationId.startsWith('approval.'));
+  expect(routes).toHaveLength(6);
+  for (const [method, routePath, operationId, permissions] of [
+    ['get', '/approvals', 'approval.inbox.list', []],
+    ['get', '/approvals/mine', 'approval.mine.list', []],
+    ['get', '/approvals/all', 'approval.list', ['approvals:read-all']],
+    ['get', '/approvals/{id}', 'approval.get', []],
+    ['post', '/approvals/{id}/approve', 'approval.approve', []],
+    ['post', '/approvals/{id}/reject', 'approval.reject', []],
+  ] as const) {
+    expect(routes).toContainEqual(expect.objectContaining({ method, path: routePath, operationId, permissions, requiresAuth: true, forwardPermissions: true }));
+  }
 });
 
 describe('input field name validation (findSpecNameIssues)', () => {
