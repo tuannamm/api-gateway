@@ -21,6 +21,7 @@ describe('resource list response schemas', () => {
     key: 'RM', status: 'active', managerId: 'manager-1', managerName: 'Manager',
     memberCount: 2, taskCounts: { todo: 1, in_progress: 2, in_review: 1, done: 3 },
     lastActivityAt: date, createdAt: date, myRole: 'manager',
+    budgetMinutes: 480, consumedMinutes: 60, reservedMinutes: 30,
   };
   const task = {
     id: 'b8046843-8897-4b96-a71d-a71308d603bf', projectId: project.id,
@@ -88,22 +89,11 @@ describe('resource review response schemas', () => {
     updatedAt: reviewedAt,
     version: 1,
   };
-  const timesheet = {
-    id: '9bb90047-a094-41b0-bdb9-d08a1a168555',
-    userId: reviewedBy,
-    weekStart: '2026-12-07',
-    weekEnd: '2026-12-13',
-    status: 'approved',
-    totalMinutes: 0,
-    dailyMinutes: {},
-    version: 1,
-  };
-
   beforeAll(async () => {
     const spec = await SwaggerParser.dereference(
       path.resolve(__dirname, '../../specs/identity/openapi.yml'),
     ) as OpenAPIV3.Document;
-    for (const name of ['Task', 'Timesheet']) {
+    for (const name of ['Task']) {
       app.post(`/${name}`, {
         schema: { body: spec.components!.schemas![name] },
       }, async (request) => request.body);
@@ -123,7 +113,6 @@ describe('resource review response schemas', () => {
   it.each([
     ['Task', { ...task, status: 'done' }],
     ['Task', { ...task, status: 'in_progress' }],
-    ['Timesheet', timesheet],
   ])('accepts %s review metadata and a 1000-character note', async (name, resource) => {
     const payload = { ...resource, reviewedBy, reviewedAt, reviewNote: 'x'.repeat(1000) };
     const response = await app.inject({ method: 'POST', url: `/${name}`, payload });
@@ -131,7 +120,7 @@ describe('resource review response schemas', () => {
     expect(response.json()).toEqual(payload);
   });
 
-  it.each([['Task', task], ['Timesheet', timesheet]])('rejects a %s review note over 1000 characters', async (name, resource) => {
+  it.each([['Task', task]])('rejects a %s review note over 1000 characters', async (name, resource) => {
     const response = await app.inject({
       method: 'POST', url: `/${name}`,
       payload: { ...resource, reviewNote: 'x'.repeat(1001) },
@@ -527,6 +516,24 @@ describe('identity contract', () => {
     expect(routes.some((route) => route.operationId === `resource.timesheets.${action}`)).toBe(false);
   });
 
+  it('does not expose retired per-user timesheet routes or internal reserveBudget RPC', async () => {
+    const { routes } = await loadSpec(
+      path.join(process.cwd(), 'specs/identity/openapi.yml'),
+    );
+    expect(routes.some((route) => route.path.startsWith('/me/timesheets'))).toBe(false);
+    expect(routes.some((route) => route.path === '/timesheets')).toBe(false);
+    expect(routes.some((route) => route.path === '/timesheets/{id}')).toBe(false);
+    expect(
+      routes.some((route) =>
+        [
+          'resource.timesheets.getMine',
+          'resource.timesheets.list',
+          'resource.timesheets.reserveBudget',
+        ].includes(route.operationId),
+      ),
+    ).toBe(false);
+  });
+
   it('maps every resource.* route to CONTRACT section 4 with x-forward-permissions: true', async () => {
     const { routes } = await loadSpec(
       path.join(process.cwd(), 'specs/identity/openapi.yml'),
@@ -563,11 +570,15 @@ describe('identity contract', () => {
       ['resource.timeEntries.update', 'patch', '/time-entries/{entryId}', [], 200],
       ['resource.timeEntries.delete', 'delete', '/time-entries/{entryId}', [], 204],
       ['resource.timeEntries.listByProject', 'get', '/projects/{projectId}/time-entries', [], 200],
-      // Timesheets
-      ['resource.timesheets.getMine', 'get', '/me/timesheets/{weekStart}', [], 200],
-      ['resource.timesheets.submit', 'post', '/me/timesheets/{weekStart}/submit', [], 200],
-      ['resource.timesheets.list', 'get', '/timesheets', ['timesheets:read-all'], 200],
-      ['resource.timesheets.get', 'get', '/timesheets/{timesheetId}', ['timesheets:read-all'], 200],
+      // Project timesheets
+      ['resource.timesheets.submit', 'post', '/projects/{projectId}/timesheets/{weekStart}/submit', [], 200],
+      ['resource.timesheets.listByProject', 'get', '/projects/{projectId}/timesheets', [], 200],
+      ['resource.timesheets.getWeek', 'get', '/projects/{projectId}/timesheets/weeks/{weekStart}', [], 200],
+      ['resource.timesheets.get', 'get', '/timesheets/{timesheetId}', [], 200],
+      ['resource.timesheets.budgetImpact', 'get', '/timesheets/{timesheetId}/budget-impact', [], 200],
+      ['resource.timesheets.entries.add', 'post', '/timesheets/{timesheetId}/entries', [], 201],
+      ['resource.timesheets.entries.update', 'patch', '/timesheets/{timesheetId}/entries/{entryId}', [], 200],
+      ['resource.timesheets.entries.delete', 'delete', '/timesheets/{timesheetId}/entries/{entryId}', [], 200],
     ];
 
     const resourceRoutes = routes.filter((r) =>
@@ -864,4 +875,332 @@ it('loads all six notification routes as authenticated-only without forwarding p
       permissions: [],
     });
   }
+});
+
+describe('budget and timesheet request schemas', () => {
+  const adapter = new FastifyAdapter({
+    ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
+  });
+  const app = adapter.getInstance();
+  const bodyOf = async (name: string) => {
+    const spec = await SwaggerParser.dereference(
+      path.resolve(__dirname, '../../specs/identity/openapi.yml'),
+    ) as OpenAPIV3.Document;
+    return spec.components!.schemas![name];
+  };
+  const project = { key: 'ABC', name: 'Alpha', managerId: 'u1' };
+  const entry = { projectId: 'p1', taskId: 't1', workDate: '2026-12-07', durationMinutes: 30 };
+
+  beforeAll(async () => {
+    for (const name of ['CreateProject', 'CreateTimeEntry', 'UpdateTimeEntry', 'CreateReviewEntry']) {
+      app.post(`/${name}`, { schema: { body: await bodyOf(name) } }, async (request) => request.body);
+    }
+    await app.ready();
+  });
+  afterAll(async () => adapter.close());
+
+  const post = (name: string, payload: unknown) => app.inject({ method: 'POST', url: `/${name}`, payload: payload as object });
+
+  it.each([[undefined, 200], [0.25, 200], [8, 200], [1.5, 200], [0, 400], [-1, 400], [0.1, 400], [1.3, 400]])(
+    'CreateProject budgetHours=%s -> %s',
+    async (budgetHours, status) => {
+      expect((await post('CreateProject', { ...project, budgetHours })).statusCode).toBe(status);
+    },
+  );
+
+  it('requires taskId on time entry create and review add, rejects projectId and empty body on update', async () => {
+    const { taskId: _t, ...noTask } = entry;
+    const { projectId: _p, ...reviewEntry } = entry;
+    expect((await post('CreateTimeEntry', entry)).statusCode).toBe(200);
+    expect((await post('CreateTimeEntry', noTask)).statusCode).toBe(400);
+    expect((await post('CreateReviewEntry', reviewEntry)).statusCode).toBe(200);
+    expect((await post('CreateReviewEntry', { ...reviewEntry, note: 'Adjusted', billable: true })).statusCode).toBe(200);
+    expect((await post('CreateReviewEntry', { taskId: undefined, workDate: entry.workDate, durationMinutes: 30 })).statusCode).toBe(400);
+    expect((await post('CreateReviewEntry', entry)).statusCode).toBe(400);
+    expect((await post('UpdateTimeEntry', { durationMinutes: 45 })).statusCode).toBe(200);
+    expect((await post('UpdateTimeEntry', { projectId: 'p1', durationMinutes: 45 })).statusCode).toBe(400);
+    expect((await post('UpdateTimeEntry', {})).statusCode).toBe(400);
+  });
+
+  it.each([[15, 200], [60, 200], [1440, 200], [10, 400], [20, 400], [0, 400]])(
+    'time entry durationMinutes=%s -> %s',
+    async (durationMinutes, status) => {
+      const { projectId: _p, ...reviewEntry } = entry;
+      expect((await post('CreateTimeEntry', { ...entry, durationMinutes })).statusCode).toBe(status);
+      expect((await post('UpdateTimeEntry', { durationMinutes })).statusCode).toBe(status);
+      expect((await post('CreateReviewEntry', { ...reviewEntry, durationMinutes })).statusCode).toBe(status);
+    },
+  );
+
+  it('exposes budget fields on Project and ProjectListItem', async () => {
+    for (const name of ['Project', 'ProjectListItem']) {
+      const schema = await bodyOf(name) as OpenAPIV3.SchemaObject;
+      for (const k of ['budgetMinutes', 'consumedMinutes', 'reservedMinutes']) {
+        expect(schema.properties).toHaveProperty(k);
+        expect(schema.required).toContain(k);
+      }
+    }
+  });
+});
+
+describe('project timesheet response schemas and contracts', () => {
+  const adapter = new FastifyAdapter({
+    ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
+  });
+  const app = adapter.getInstance();
+  let specDoc: OpenAPIV3.Document;
+
+  const projectId = 'a15e5941-f560-471f-95f5-e52b446767f0';
+  const timesheetId = '9bb90047-a094-41b0-bdb9-d08a1a168555';
+  const taskId = 'b8046843-8897-4b96-a71d-a71308d603bf';
+  const entryId = 'c8046843-8897-4b96-a71d-a71308d603bf';
+  const deletedEntryId = 'd8046843-8897-4b96-a71d-a71308d603bf';
+  const smEntryId = 'e8046843-8897-4b96-a71d-a71308d603bf';
+  const now = '2026-12-08T09:00:00.000Z';
+  const pageInfo = { limit: 10, hasNext: false, hasPrev: false, nextCursor: null, prevCursor: null };
+
+  const baseEntry = {
+    id: entryId,
+    userId: 'member-1',
+    projectId,
+    taskId,
+    workDate: '2026-12-07',
+    durationMinutes: 90,
+    note: 'Updated during review',
+    billable: true,
+    createdAt: now,
+    updatedAt: now,
+    adjustments: [
+      {
+        by: 'sm-1',
+        at: now,
+        kind: 'updated',
+        before: {
+          userId: 'member-1',
+          taskId,
+          workDate: '2026-12-07',
+          durationMinutes: 60,
+          billable: false,
+        },
+      },
+    ],
+  };
+
+  const deletedEntry = {
+    id: deletedEntryId,
+    userId: 'member-1',
+    projectId,
+    taskId,
+    workDate: '2026-12-08',
+    durationMinutes: 30,
+    billable: false,
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: now,
+    deletedBy: 'sm-1',
+    adjustments: [
+      {
+        by: 'sm-1',
+        at: now,
+        kind: 'deleted',
+        before: {
+          userId: 'member-1',
+          taskId,
+          workDate: '2026-12-08',
+          durationMinutes: 30,
+          note: 'Duplicate entry',
+          billable: false,
+        },
+      },
+    ],
+  };
+
+  const smCreatedEntry = {
+    id: smEntryId,
+    userId: 'sm-1',
+    projectId,
+    taskId,
+    workDate: '2026-12-09',
+    durationMinutes: 45,
+    billable: false,
+    createdAt: now,
+    updatedAt: now,
+    adjustments: [
+      {
+        by: 'sm-1',
+        at: now,
+        kind: 'created',
+      },
+    ],
+  };
+
+  const summaryTimesheet = {
+    id: timesheetId,
+    projectId,
+    weekStart: '2026-12-07',
+    weekEnd: '2026-12-13',
+    status: 'submitted',
+    submittedBy: 'pm-1',
+    submittedAt: now,
+    totalMinutes: 135,
+    dailyMinutes: {
+      '2026-12-07': 90,
+      '2026-12-08': 0,
+      '2026-12-09': 45,
+      '2026-12-10': 0,
+      '2026-12-11': 0,
+      '2026-12-12': 0,
+      '2026-12-13': 0,
+    },
+    version: 1,
+  };
+
+  const detailTimesheet = {
+    ...summaryTimesheet,
+    status: 'rejected',
+    reviewedBy: 'sm-1',
+    reviewedAt: now,
+    reviewNote: 'Missing Tuesday log',
+    entries: [baseEntry, deletedEntry, smCreatedEntry],
+  };
+
+  const boundedBudgetImpact = {
+    timesheetId,
+    projectId,
+    budgetMinutes: 480,
+    consumedMinutes: 60,
+    reservedMinutes: 30,
+    requestedMinutes: 135,
+    remainingMinutes: 390,
+    shortfallMinutes: 0,
+    exceedsBudget: false,
+  };
+
+  const unlimitedBudgetImpact = {
+    timesheetId,
+    projectId,
+    budgetMinutes: null,
+    consumedMinutes: 60,
+    reservedMinutes: 0,
+    requestedMinutes: 135,
+    remainingMinutes: null,
+    shortfallMinutes: 0,
+    exceedsBudget: false,
+  };
+
+  beforeAll(async () => {
+    specDoc = await SwaggerParser.dereference(
+      path.resolve(__dirname, '../../specs/identity/openapi.yml'),
+    ) as OpenAPIV3.Document;
+    for (const name of ['Timesheet', 'TimesheetPage', 'BudgetImpact', 'ReviewEntryResult']) {
+      app.post(`/${name}`, { schema: { body: specDoc.components!.schemas![name] } }, async (request) => request.body);
+    }
+    await app.ready();
+  });
+
+  afterAll(async () => adapter.close());
+
+  const post = (name: string, payload: unknown) =>
+    app.inject({ method: 'POST', url: `/${name}`, payload: payload as object });
+
+  it('validates Timesheet virtual draft, summary, and audit detail payloads strictly', async () => {
+    const virtualDraft = {
+      id: null,
+      projectId,
+      weekStart: '2026-12-07',
+      weekEnd: '2026-12-13',
+      status: 'draft',
+      totalMinutes: 0,
+      dailyMinutes: { '2026-12-07': 0 },
+      entries: [],
+      version: 0,
+    };
+
+    for (const valid of [virtualDraft, summaryTimesheet, detailTimesheet]) {
+      const res = await post('Timesheet', valid);
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual(valid);
+    }
+
+    for (const invalid of [
+      { ...summaryTimesheet, userId: 'legacy-user' },
+      { ...summaryTimesheet, unknown: true },
+      { ...detailTimesheet, reviewNote: 'x'.repeat(1001) },
+      { ...detailTimesheet, entries: [{ ...baseEntry, unknown: true }] },
+      {
+        ...detailTimesheet,
+        entries: [{ ...baseEntry, adjustments: [{ ...baseEntry.adjustments[0], extra: true }] }],
+      },
+      {
+        ...detailTimesheet,
+        entries: [
+          {
+            ...baseEntry,
+            adjustments: [
+              {
+                ...baseEntry.adjustments[0],
+                before: { ...baseEntry.adjustments[0].before, extra: true },
+              },
+            ],
+          },
+        ],
+      },
+    ]) {
+      expect((await post('Timesheet', invalid)).statusCode).toBe(400);
+    }
+  });
+
+  it('validates TimesheetPage, BudgetImpact (bounded and unlimited), and ReviewEntryResult strictly', async () => {
+    expect((await post('TimesheetPage', { items: [summaryTimesheet], pageInfo })).statusCode).toBe(200);
+    expect((await post('TimesheetPage', { items: [summaryTimesheet], pageInfo, extra: 1 })).statusCode).toBe(400);
+
+    for (const impact of [boundedBudgetImpact, unlimitedBudgetImpact]) {
+      expect((await post('BudgetImpact', impact)).statusCode).toBe(200);
+    }
+    expect((await post('BudgetImpact', { ...boundedBudgetImpact, extra: true })).statusCode).toBe(400);
+    const { shortfallMinutes: _s, ...missingShortfall } = boundedBudgetImpact;
+    expect((await post('BudgetImpact', missingShortfall)).statusCode).toBe(400);
+
+    const reviewResult = { entry: smCreatedEntry, budgetImpact: boundedBudgetImpact };
+    expect((await post('ReviewEntryResult', reviewResult)).statusCode).toBe(200);
+    expect((await post('ReviewEntryResult', { ...reviewResult, extra: true })).statusCode).toBe(400);
+    expect((await post('ReviewEntryResult', { entry: smCreatedEntry })).statusCode).toBe(400);
+  });
+
+  it('declares keyset query parameters on GET /projects/{projectId}/timesheets', () => {
+    const op = specDoc.paths['/projects/{projectId}/timesheets']?.get as OpenAPIV3.OperationObject;
+    const params = (op.parameters ?? []) as OpenAPIV3.ParameterObject[];
+    expect(params.map((p) => p.name)).toEqual([
+      'status',
+      'weekStart',
+      'sort',
+      'order',
+      'limit',
+      'cursor',
+      'anchor',
+    ]);
+    const cursor = params.find((p) => p.name === 'cursor')?.schema as OpenAPIV3.SchemaObject;
+    expect(cursor.maxLength).toBe(334);
+  });
+
+  it('documents all required domain error codes across time-entry and timesheet routes', () => {
+    const text = JSON.stringify(specDoc.paths);
+    for (const code of [
+      'INVALID_DURATION',
+      'TASK_REQUIRED',
+      'WORK_DATE_OUTSIDE_WEEK',
+      'NOT_PROJECT_MANAGER',
+      'REVIEWER_IS_PARTICIPANT',
+      'REVIEWER_ENTRY',
+      'ENTRY_REVIEWED_BY_SM',
+      'SENIOR_MANAGER_NOT_ALLOWED',
+      'TIMESHEET_EMPTY',
+      'TIMESHEET_NOT_SUBMITTED',
+      'TIMESHEET_LOCKED',
+      'BUDGET_RESERVED',
+      'PROJECT_ARCHIVED',
+    ]) {
+      expect(text).toContain(code);
+    }
+  });
 });

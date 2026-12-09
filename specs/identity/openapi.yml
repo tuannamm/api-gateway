@@ -714,6 +714,20 @@
               null
             ],
             "nullable": true
+          },
+          "budgetMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true,
+            "description": "Project budget in minutes; null when no budget was set."
+          },
+          "consumedMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reservedMinutes": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
@@ -727,7 +741,10 @@
           "createdAt",
           "updatedAt",
           "version",
-          "myRole"
+          "myRole",
+          "budgetMinutes",
+          "consumedMinutes",
+          "reservedMinutes"
         ]
       },
       "PageInfo": {
@@ -851,6 +868,20 @@
           "lastActivityAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "budgetMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true,
+            "description": "Project budget in minutes; null when no budget was set."
+          },
+          "consumedMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reservedMinutes": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
@@ -864,7 +895,10 @@
           "myRole",
           "managerName",
           "taskCounts",
-          "lastActivityAt"
+          "lastActivityAt",
+          "budgetMinutes",
+          "consumedMinutes",
+          "reservedMinutes"
         ]
       },
       "ProjectPage": {
@@ -919,6 +953,12 @@
             "type": "string",
             "format": "date",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "budgetHours": {
+            "type": "number",
+            "minimum": 0.25,
+            "multipleOf": 0.25,
+            "description": "Optional project budget in hours; positive multiple of 0.25. Stored as budgetMinutes and not editable afterwards."
           }
         },
         "required": [
@@ -1468,8 +1508,7 @@
           },
           "taskId": {
             "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "format": "uuid"
           },
           "workDate": {
             "type": "string",
@@ -1478,8 +1517,10 @@
           },
           "durationMinutes": {
             "type": "integer",
-            "minimum": 1,
-            "maximum": 1440
+            "minimum": 15,
+            "maximum": 1440,
+            "multipleOf": 15,
+            "description": "Duration in minutes; a multiple of 15."
           },
           "note": {
             "type": "string",
@@ -1549,8 +1590,10 @@
           },
           "durationMinutes": {
             "type": "integer",
-            "minimum": 1,
-            "maximum": 1440
+            "minimum": 15,
+            "maximum": 1440,
+            "multipleOf": 15,
+            "description": "Duration in minutes; a multiple of 15."
           },
           "note": {
             "type": "string",
@@ -1563,6 +1606,7 @@
         },
         "required": [
           "projectId",
+          "taskId",
           "workDate",
           "durationMinutes"
         ]
@@ -1570,12 +1614,8 @@
       "UpdateTimeEntry": {
         "type": "object",
         "additionalProperties": false,
+        "minProperties": 1,
         "properties": {
-          "projectId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
-          },
           "taskId": {
             "type": "string",
             "minLength": 1,
@@ -1588,8 +1628,10 @@
           },
           "durationMinutes": {
             "type": "integer",
-            "minimum": 1,
-            "maximum": 1440
+            "minimum": 15,
+            "maximum": 1440,
+            "multipleOf": 15,
+            "description": "Duration in minutes; a multiple of 15."
           },
           "note": {
             "type": "string",
@@ -1600,6 +1642,154 @@
           }
         }
       },
+      "TimeEntrySnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "userId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workDate": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "minimum": 15,
+            "maximum": 1440,
+            "multipleOf": 15
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "billable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "userId",
+          "taskId",
+          "workDate",
+          "durationMinutes",
+          "billable"
+        ]
+      },
+      "TimeEntryAdjustment": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "by": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "created",
+              "updated",
+              "deleted"
+            ]
+          },
+          "before": {
+            "$ref": "#/components/schemas/TimeEntrySnapshot"
+          }
+        },
+        "required": [
+          "by",
+          "at",
+          "kind"
+        ]
+      },
+      "TimesheetEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workDate": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "minimum": 15,
+            "maximum": 1440,
+            "multipleOf": 15,
+            "description": "Duration in minutes; a multiple of 15."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "billable": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deletedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deletedBy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "adjustments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeEntryAdjustment"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "projectId",
+          "taskId",
+          "workDate",
+          "durationMinutes",
+          "billable",
+          "createdAt",
+          "updatedAt",
+          "adjustments"
+        ]
+      },
       "Timesheet": {
         "type": "object",
         "additionalProperties": false,
@@ -1609,10 +1799,9 @@
             "format": "uuid",
             "nullable": true
           },
-          "userId": {
+          "projectId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+            "format": "uuid"
           },
           "weekStart": {
             "type": "string",
@@ -1632,6 +1821,11 @@
               "approved",
               "rejected"
             ]
+          },
+          "submittedBy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "submittedAt": {
             "type": "string",
@@ -1664,7 +1858,7 @@
           "entries": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TimeEntry"
+              "$ref": "#/components/schemas/TimesheetEntry"
             }
           },
           "version": {
@@ -1674,7 +1868,7 @@
         },
         "required": [
           "id",
-          "userId",
+          "projectId",
           "weekStart",
           "weekEnd",
           "status",
@@ -1702,28 +1896,110 @@
           "pageInfo"
         ]
       },
-      "ApproveTimesheet": {
+      "BudgetImpact": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "note": {
+          "timesheetId": {
             "type": "string",
-            "maxLength": 500
-          }
-        }
-      },
-      "RejectTimesheet": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "note": {
+            "format": "uuid"
+          },
+          "projectId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "format": "uuid"
+          },
+          "budgetMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "consumedMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reservedMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "requestedMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "remainingMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "shortfallMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "exceedsBudget": {
+            "type": "boolean"
           }
         },
         "required": [
-          "note"
+          "timesheetId",
+          "projectId",
+          "budgetMinutes",
+          "consumedMinutes",
+          "reservedMinutes",
+          "requestedMinutes",
+          "remainingMinutes",
+          "shortfallMinutes",
+          "exceedsBudget"
+        ]
+      },
+      "CreateReviewEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "workDate": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "minimum": 15,
+            "maximum": 1440,
+            "multipleOf": 15,
+            "description": "Duration in minutes; a multiple of 15."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "billable": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "taskId",
+          "workDate",
+          "durationMinutes"
+        ]
+      },
+      "ReviewEntryResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/TimesheetEntry"
+          },
+          "budgetImpact": {
+            "$ref": "#/components/schemas/BudgetImpact"
+          }
+        },
+        "required": [
+          "entry",
+          "budgetImpact"
         ]
       },
       "NotificationLink": {
@@ -3983,7 +4259,7 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "Conflict (PROJECT_KEY_CONFLICT, IDEMPOTENCY_KEY_USED, SENIOR_MANAGER_NOT_ALLOWED when target managerId holds approvals:decide)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3993,7 +4269,7 @@
             }
           },
           "503": {
-            "description": "Dependency unavailable",
+            "description": "Dependency unavailable (storage or authorization check unavailable)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4475,7 +4751,7 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "Conflict (PROJECT_ARCHIVED, CONCURRENT_UPDATE, SENIOR_MANAGER_NOT_ALLOWED when target userId holds approvals:decide)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4485,7 +4761,7 @@
             }
           },
           "503": {
-            "description": "Dependency unavailable",
+            "description": "Dependency unavailable (storage or authorization check unavailable)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4625,7 +4901,7 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "Conflict (MEMBER_EXISTS, PROJECT_ARCHIVED, CONCURRENT_UPDATE, SENIOR_MANAGER_NOT_ALLOWED when target userId holds approvals:decide)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4635,7 +4911,7 @@
             }
           },
           "503": {
-            "description": "Dependency unavailable",
+            "description": "Dependency unavailable (storage or authorization check unavailable)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5713,7 +5989,7 @@
             }
           },
           "400": {
-            "description": "Invalid input",
+            "description": "Invalid input (VALIDATION_ERROR, INVALID_DURATION, TASK_REQUIRED, TASK_PROJECT_MISMATCH, FUTURE_WORK_DATE)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5724,6 +6000,16 @@
           },
           "401": {
             "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (FORBIDDEN)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5743,7 +6029,7 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "Conflict (PROJECT_ARCHIVED, DAILY_LIMIT_EXCEEDED, TIMESHEET_LOCKED)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5817,7 +6103,7 @@
             }
           },
           "400": {
-            "description": "Invalid input",
+            "description": "Invalid input (VALIDATION_ERROR, INVALID_DURATION, TASK_REQUIRED, TASK_PROJECT_MISMATCH, FUTURE_WORK_DATE)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5828,6 +6114,16 @@
           },
           "401": {
             "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (ENTRY_REVIEWED_BY_SM, REVIEWER_ENTRY, FORBIDDEN)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5847,7 +6143,7 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "Conflict (PROJECT_ARCHIVED, DAILY_LIMIT_EXCEEDED, TIMESHEET_LOCKED)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5886,6 +6182,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden (ENTRY_REVIEWED_BY_SM, REVIEWER_ENTRY)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not found",
             "content": {
@@ -5897,7 +6203,7 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "Conflict (TIMESHEET_LOCKED)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6084,145 +6390,21 @@
         "x-forward-permissions": true
       }
     },
-    "/me/timesheets/{weekStart}": {
+    "/projects/{projectId}/timesheets": {
       "parameters": [
         {
-          "name": "weekStart",
+          "name": "projectId",
           "in": "path",
           "required": true,
           "schema": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128,
-            "format": "date",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            "maxLength": 128
           }
         }
       ],
       "get": {
-        "operationId": "resource.timesheets.getMine",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Timesheet"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid input",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthenticated",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Dependency unavailable",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "x-required-permissions": [],
-        "x-forward-permissions": true
-      }
-    },
-    "/me/timesheets/{weekStart}/submit": {
-      "parameters": [
-        {
-          "name": "weekStart",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "format": "date",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-          }
-        }
-      ],
-      "post": {
-        "operationId": "resource.timesheets.submit",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Timesheet"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid input",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthenticated",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Dependency unavailable",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "x-required-permissions": [],
-        "x-forward-permissions": true
-      }
-    },
-    "/timesheets": {
-      "get": {
-        "operationId": "resource.timesheets.list",
+        "operationId": "resource.timesheets.listByProject",
         "parameters": [
           {
             "name": "status",
@@ -6244,15 +6426,6 @@
               "type": "string",
               "format": "date",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-            }
-          },
-          {
-            "name": "userId",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128
             }
           },
           {
@@ -6319,7 +6492,7 @@
             }
           },
           "400": {
-            "description": "Invalid input",
+            "description": "Invalid input (VALIDATION_ERROR, INVALID_WEEK)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6339,7 +6512,17 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden (FORBIDDEN)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (PROJECT_NOT_FOUND)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6359,9 +6542,203 @@
             }
           }
         },
-        "x-required-permissions": [
-          "timesheets:read-all"
-        ],
+        "x-required-permissions": [],
+        "x-forward-permissions": true
+      }
+    },
+    "/projects/{projectId}/timesheets/weeks/{weekStart}": {
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "weekStart",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "resource.timesheets.getWeek",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Timesheet"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (VALIDATION_ERROR, INVALID_WEEK)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (FORBIDDEN)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (PROJECT_NOT_FOUND)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [],
+        "x-forward-permissions": true
+      }
+    },
+    "/projects/{projectId}/timesheets/{weekStart}/submit": {
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "weekStart",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "resource.timesheets.submit",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Timesheet"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (VALIDATION_ERROR, INVALID_WEEK)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (NOT_PROJECT_MANAGER)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (PROJECT_NOT_FOUND)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (PROJECT_ARCHIVED, TIMESHEET_LOCKED, TIMESHEET_EMPTY, INVALID_TRANSITION, CONCURRENT_UPDATE)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [],
         "x-forward-permissions": true
       }
     },
@@ -6391,6 +6768,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid input (VALIDATION_ERROR)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthenticated",
             "content": {
@@ -6402,7 +6789,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden (FORBIDDEN)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6412,7 +6799,7 @@
             }
           },
           "404": {
-            "description": "Not found",
+            "description": "Not found (TIMESHEET_NOT_FOUND, PROJECT_NOT_FOUND)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6432,9 +6819,377 @@
             }
           }
         },
-        "x-required-permissions": [
-          "timesheets:read-all"
-        ],
+        "x-required-permissions": [],
+        "x-forward-permissions": true
+      }
+    },
+    "/timesheets/{timesheetId}/budget-impact": {
+      "parameters": [
+        {
+          "name": "timesheetId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      ],
+      "get": {
+        "operationId": "resource.timesheets.budgetImpact",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetImpact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (VALIDATION_ERROR)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (FORBIDDEN)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (TIMESHEET_NOT_FOUND, PROJECT_NOT_FOUND)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [],
+        "x-forward-permissions": true
+      }
+    },
+    "/timesheets/{timesheetId}/entries": {
+      "parameters": [
+        {
+          "name": "timesheetId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      ],
+      "post": {
+        "operationId": "resource.timesheets.entries.add",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReviewEntry"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewEntryResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (VALIDATION_ERROR, INVALID_DURATION, TASK_REQUIRED, TASK_PROJECT_MISMATCH, FUTURE_WORK_DATE, WORK_DATE_OUTSIDE_WEEK)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (FORBIDDEN, REVIEWER_IS_PARTICIPANT)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (TIMESHEET_NOT_FOUND, PROJECT_NOT_FOUND)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (TIMESHEET_NOT_SUBMITTED, BUDGET_RESERVED, DAILY_LIMIT_EXCEEDED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [],
+        "x-forward-permissions": true
+      }
+    },
+    "/timesheets/{timesheetId}/entries/{entryId}": {
+      "parameters": [
+        {
+          "name": "timesheetId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "entryId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "resource.timesheets.entries.update",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTimeEntry"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewEntryResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (VALIDATION_ERROR, INVALID_DURATION, TASK_REQUIRED, TASK_PROJECT_MISMATCH, FUTURE_WORK_DATE, WORK_DATE_OUTSIDE_WEEK)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (FORBIDDEN, REVIEWER_IS_PARTICIPANT)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (TIMESHEET_NOT_FOUND, PROJECT_NOT_FOUND, TIME_ENTRY_NOT_FOUND)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (TIMESHEET_NOT_SUBMITTED, BUDGET_RESERVED, DAILY_LIMIT_EXCEEDED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [],
+        "x-forward-permissions": true
+      },
+      "delete": {
+        "operationId": "resource.timesheets.entries.delete",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewEntryResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (VALIDATION_ERROR)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (FORBIDDEN, REVIEWER_IS_PARTICIPANT)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (TIMESHEET_NOT_FOUND, PROJECT_NOT_FOUND, TIME_ENTRY_NOT_FOUND)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (TIMESHEET_NOT_SUBMITTED, BUDGET_RESERVED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [],
         "x-forward-permissions": true
       }
     },
@@ -6920,6 +7675,26 @@
         "responses": {
           "200": {
             "description": "Approval response"
+          },
+          "409": {
+            "description": "APPROVAL_PRECHECK_REJECTED: the approval pre-check rejected the approval. The pre-check reason passes through (e.g. BUDGET_EXCEEDED) and details carries { projectId, budgetMinutes, consumedMinutes, reservedMinutes, requestedMinutes, shortfallMinutes }.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Pre-check service unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         },
         "x-permissions": [],
