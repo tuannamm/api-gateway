@@ -19,7 +19,7 @@
     "test:watch": "node -e \"require('@lib-infrastructure/jest-preset/run-jest')\" -- --config jest.config.cjs --watch",
     "test:cov": "node -e \"require('@lib-infrastructure/jest-preset/run-jest')\" -- --config jest.config.cjs --coverage --runInBand",
     "test:debug": "node -e \"require('@lib-infrastructure/jest-preset/run-jest')\" -- --inspect-brk --config jest.config.cjs --runInBand",
-    "test:e2e": "node -e \"require('@lib-infrastructure/jest-preset/run-jest')\" -- --config jest.e2e.config.cjs --runInBand",
+    "test:e2e": "node -e \"require('@lib-infrastructure/jest-preset/run-jest')\" -- --config jest.e2e.config.cjs --maxWorkers=2",
     "docs:knowledge": "node scripts/build-knowledge-html.mjs",
     "test:integration": "node -e \"require('@lib-infrastructure/jest-preset/run-jest')\" -- --config jest.integration.config.cjs --runInBand --passWithNoTests"
   },
@@ -37,6 +37,7 @@
     "rxjs": "^7.8.1"
   },
   "devDependencies": {
+    "@lib-infrastructure/keycloak": "^0.0.1",
     "@nestjs/cli": "^12.0.0",
     "@nestjs/mau": "^0.2.6",
     "@nestjs/schematics": "^12.0.0",
@@ -64,7 +65,7 @@
     "targets": {
       "test": {
         "dependsOn": [],
-        "cache": false
+        "cache": true
       },
       "test:e2e": {
         "dependsOn": [],

@@ -1,6 +1,8 @@
 import type { INestMicroservice } from '@nestjs/common';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import path from 'node:path';
+import { startFakeJwks, type FakeJwks } from '@lib-infrastructure/keycloak/testing';
+import { JwtAuthenticator } from '../src/gateway/auth/jwt-authenticator';
 import { createGatewayApp } from '../src/create-app';
 import {
   CachingPermissionResolver,
@@ -23,8 +25,11 @@ import { getFreePort, startEchoFixture } from './support/echo-fixture';
 describe('Gateway (e2e)', () => {
   let echo: INestMicroservice;
   let app: NestFastifyApplication;
+  let auth: FakeJwks;
+  const bearer = (sub: string) => `Bearer ${auth.signToken({ sub })}`;
 
   beforeAll(async () => {
+    auth = await startFakeJwks();
     const echoPort = await getFreePort();
     const deadPort = await getFreePort(); // không có ai nghe ở cổng này
     echo = await startEchoFixture(echoPort);
@@ -67,14 +72,14 @@ describe('Gateway (e2e)', () => {
     };
 
     const protectedRoutes = RouteTable.from([{ method: 'get', path: '/protected/{id}', operationId: 'user.getById', successStatus: 200, requiresAuth: true, permissions: ['users:read'] }]);
-    const authzHandler = new GatewayHandler({ routeTable: protectedRoutes, discovery, transport, balancer: new RoundRobinBalancer(), rpcTimeoutMs: 300, maxAttempts: 1, authenticator: { authenticate: async (header) => ({ sub: String(header), iss: 'test' }) }, permissionResolver: new RpcPermissionResolver({ discovery, transport, balancer: new RoundRobinBalancer(), timeoutMs: 300, maxAttempts: 1 }) });
+    const authzHandler = new GatewayHandler({ routeTable: protectedRoutes, discovery, transport, balancer: new RoundRobinBalancer(), rpcTimeoutMs: 300, maxAttempts: 1, authenticator: new JwtAuthenticator(auth.issuer, 'w-identity'), permissionResolver: new RpcPermissionResolver({ discovery, transport, balancer: new RoundRobinBalancer(), timeoutMs: 300, maxAttempts: 1 }) });
     // Exercise HTTP through the real RPC resolver and a TCP fixture.
     const authzApp = await createGatewayApp({ ...gateway, handler: authzHandler });
     await authzApp.init();
     await authzApp.getHttpAdapter().getInstance().ready();
     try {
-      const allowed = await authzApp.inject({ method: 'GET', url: '/protected/42', headers: { authorization: 'allowed' } });
-      const denied = await authzApp.inject({ method: 'GET', url: '/protected/42', headers: { authorization: 'denied' } });
+      const allowed = await authzApp.inject({ method: 'GET', url: '/protected/42', headers: { authorization: bearer('allowed') } });
+      const denied = await authzApp.inject({ method: 'GET', url: '/protected/42', headers: { authorization: bearer('denied') } });
       expect(allowed.statusCode).toBe(200);
       expect(denied.statusCode).toBe(403);
     } finally {
@@ -88,6 +93,7 @@ describe('Gateway (e2e)', () => {
   afterAll(async () => {
     await app?.close();
     await echo?.close();
+    await auth?.close();
   });
 
   const inject = (opts: Parameters<NestFastifyApplication['inject']>[0]) => app.inject(opts);
@@ -295,7 +301,7 @@ describe('Gateway (e2e)', () => {
         balancer: new RoundRobinBalancer(),
         rpcTimeoutMs: 300,
         maxAttempts: 1,
-        authenticator: { authenticate: async (header) => ({ sub: String(header), iss: 'test' }) },
+        authenticator: new JwtAuthenticator(auth.issuer, 'w-identity'),
         permissionResolver: resolver,
       }),
     };
@@ -308,7 +314,7 @@ describe('Gateway (e2e)', () => {
       const listRes = await resourceApp.inject({
         method: 'GET',
         url: '/projects?status=active&sort=name&order=asc&limit=20&cursor=eyJ2IjoxfQ',
-        headers: { authorization: 'pm-user', 'x-permissions': 'projects:manage-all' },
+        headers: { authorization: bearer('pm-user'), 'x-permissions': 'projects:manage-all' },
       });
       expect(listRes.statusCode).toBe(200);
       expect(listRes.json().echo).toMatchObject({
@@ -320,7 +326,7 @@ describe('Gateway (e2e)', () => {
         requestId: listRes.headers['x-request-id'],
         user: {
           sub: 'pm-user',
-          iss: 'test',
+          iss: auth.issuer,
           permissions: ['projects:create', 'timesheets:read-all'],
         },
       });
@@ -330,7 +336,7 @@ describe('Gateway (e2e)', () => {
       const anchorRes = await resourceApp.inject({
         method: 'GET',
         url: `/projects?status=active&sort=key&order=desc&limit=10&anchor=${anchorId}`,
-        headers: { authorization: 'pm-user' },
+        headers: { authorization: bearer('pm-user') },
       });
       expect(anchorRes.statusCode).toBe(200);
       expect(anchorRes.json().echo).toMatchObject({
@@ -345,7 +351,7 @@ describe('Gateway (e2e)', () => {
       const createAllowed = await resourceApp.inject({
         method: 'POST',
         url: '/projects',
-        headers: { authorization: 'pm-user', 'idempotency-key': 'idem-proj-1' },
+        headers: { authorization: bearer('pm-user'), 'idempotency-key': 'idem-proj-1' },
         payload: { key: 'PM', name: 'Project Management', managerId: 'pm-user' },
       });
       expect(createAllowed.statusCode).toBe(201);
@@ -357,7 +363,7 @@ describe('Gateway (e2e)', () => {
         idempotencyKey: 'idem-proj-1',
         user: {
           sub: 'pm-user',
-          iss: 'test',
+          iss: auth.issuer,
           permissions: ['projects:create', 'timesheets:read-all'],
         },
       });
@@ -365,7 +371,7 @@ describe('Gateway (e2e)', () => {
       const createDenied = await resourceApp.inject({
         method: 'POST',
         url: '/projects',
-        headers: { authorization: 'denied' },
+        headers: { authorization: bearer('denied') },
         payload: { key: 'PM', name: 'Project Management', managerId: 'pm-user' },
       });
       expect(createDenied.statusCode).toBe(403);
@@ -374,13 +380,13 @@ describe('Gateway (e2e)', () => {
       const dirRes = await resourceApp.inject({
         method: 'GET',
         url: '/directory/users?search=nam',
-        headers: { authorization: 'pm-user' },
+        headers: { authorization: bearer('pm-user') },
       });
       expect(dirRes.statusCode).toBe(200);
       expect(dirRes.json().echo).toEqual({
         search: 'nam',
         requestId: dirRes.headers['x-request-id'],
-        user: { sub: 'pm-user', iss: 'test' },
+        user: { sub: 'pm-user', iss: auth.issuer },
       });
       expect('permissions' in dirRes.json().echo.user).toBe(false);
     } finally {
