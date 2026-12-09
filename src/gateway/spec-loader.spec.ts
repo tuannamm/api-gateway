@@ -9,6 +9,62 @@ const FIXTURES = path.resolve(__dirname, '../../test/fixtures/specs');
 const fixture = (project: string) =>
   path.join(FIXTURES, project, 'openapi.yml');
 
+describe('resource list response schemas', () => {
+  const adapter = new FastifyAdapter({
+    ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
+  });
+  const app = adapter.getInstance();
+  const date = '2026-12-08T09:00:00.000Z';
+  const pageInfo = { limit: 20, hasNext: false, hasPrev: false, nextCursor: null, prevCursor: null };
+  const project = {
+    id: 'a15e5941-f560-471f-95f5-e52b446767f0', name: 'Resource management',
+    key: 'RM', status: 'active', managerId: 'manager-1', managerName: 'Manager',
+    memberCount: 2, taskCounts: { todo: 1, in_progress: 2, in_review: 1, done: 3 },
+    lastActivityAt: date, createdAt: date, myRole: 'manager',
+  };
+  const task = {
+    id: 'b8046843-8897-4b96-a71d-a71308d603bf', projectId: project.id,
+    projectKey: 'RM', projectName: 'Resource management', key: 'RM-1', number: 1,
+    title: 'Review task', status: 'in_review', priority: 'medium', dueDate: null,
+    assigneeId: 'user-1', assigneeName: 'User',
+    approval: { pending: true, approverIds: ['manager-1'] }, updatedAt: date, createdAt: date,
+  };
+
+  beforeAll(async () => {
+    const spec = await SwaggerParser.dereference(
+      path.resolve(__dirname, '../../specs/identity/openapi.yml'),
+    ) as OpenAPIV3.Document;
+    for (const name of ['ProjectPage', 'TaskPage']) {
+      app.post(`/${name}`, { schema: { body: spec.components!.schemas![name] } },
+        async (request) => request.body);
+    }
+    await app.ready();
+  });
+
+  afterAll(async () => adapter.close());
+
+  it.each([
+    ['ProjectPage', project], ['TaskPage', task],
+    ['ProjectPage', { ...project, managerName: null, myRole: null }],
+    ['TaskPage', { ...task, assigneeId: null, assigneeName: null, approval: null }],
+  ])('accepts a realistic %s item', async (name, item) => {
+    const payload = { items: [item], pageInfo };
+    const response = await app.inject({ method: 'POST', url: `/${name}`, payload });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(payload);
+  });
+
+  it.each([['ProjectPage', project], ['TaskPage', task]])(
+    'rejects an unknown %s item field', async (name, item) => {
+      const response = await app.inject({
+        method: 'POST', url: `/${name}`,
+        payload: { items: [{ ...item, unknown: true }], pageInfo },
+      });
+      expect(response.statusCode).toBe(400);
+    },
+  );
+});
+
 describe('resource review response schemas', () => {
   const adapter = new FastifyAdapter({
     ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },

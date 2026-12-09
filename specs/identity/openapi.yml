@@ -768,6 +768,105 @@
           "prevCursor"
         ]
       },
+      "ProjectListItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9]{1,9}$",
+            "minLength": 2,
+            "maxLength": 10
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "archived"
+            ]
+          },
+          "managerId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "memberCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "myRole": {
+            "type": "string",
+            "enum": [
+              "manager",
+              "member",
+              null
+            ],
+            "nullable": true
+          },
+          "managerName": {
+            "type": "string",
+            "nullable": true
+          },
+          "taskCounts": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "todo": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "in_progress": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "in_review": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "done": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "todo",
+              "in_progress",
+              "in_review",
+              "done"
+            ]
+          },
+          "lastActivityAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "key",
+          "status",
+          "managerId",
+          "memberCount",
+          "createdAt",
+          "myRole",
+          "managerName",
+          "taskCounts",
+          "lastActivityAt"
+        ]
+      },
       "ProjectPage": {
         "type": "object",
         "additionalProperties": false,
@@ -775,7 +874,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Project"
+              "$ref": "#/components/schemas/ProjectListItem"
             }
           },
           "pageInfo": {
@@ -1081,6 +1180,120 @@
           "version"
         ]
       },
+      "TaskListItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectKey": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9]{1,9}$"
+          },
+          "key": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 32
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "in_progress",
+              "in_review",
+              "done"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ]
+          },
+          "assigneeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "nullable": true
+          },
+          "assigneeName": {
+            "type": "string",
+            "nullable": true
+          },
+          "approval": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": false,
+            "properties": {
+              "pending": {
+                "type": "boolean"
+              },
+              "approverIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "pending",
+              "approverIds"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "projectId",
+          "projectKey",
+          "key",
+          "number",
+          "title",
+          "status",
+          "priority",
+          "assigneeId",
+          "updatedAt",
+          "createdAt",
+          "projectName",
+          "dueDate",
+          "assigneeName",
+          "approval"
+        ]
+      },
       "TaskPage": {
         "type": "object",
         "additionalProperties": false,
@@ -1088,7 +1301,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Task"
+              "$ref": "#/components/schemas/TaskListItem"
             }
           },
           "pageInfo": {
