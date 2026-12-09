@@ -443,7 +443,7 @@
           "description": {
             "type": "string",
             "maxLength": 255,
-            "description": "Chuỗi rỗng = xoá mô tả."
+            "description": "Chu\u1ed7i r\u1ed7ng = xo\u00e1 m\u00f4 t\u1ea3."
           }
         },
         "minProperties": 1
@@ -1536,6 +1536,64 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "approval": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": false,
+            "properties": {
+              "approvedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "approvedBy": {
+                "type": "string"
+              },
+              "approvedMinutes": {
+                "type": "integer",
+                "minimum": 0,
+                "multipleOf": 15
+              }
+            },
+            "required": [
+              "approvedAt",
+              "approvedBy",
+              "approvedMinutes"
+            ]
+          },
+          "original": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": false,
+            "properties": {
+              "durationMinutes": {
+                "type": "integer",
+                "minimum": 15,
+                "multipleOf": 15
+              },
+              "taskId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "workDate": {
+                "type": "string",
+                "format": "date"
+              }
+            },
+            "required": [
+              "durationMinutes",
+              "taskId",
+              "workDate"
+            ]
+          },
+          "addedBySm": {
+            "type": "boolean"
+          },
+          "editedBySm": {
+            "type": "boolean"
+          },
+          "pendingChange": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -1547,7 +1605,12 @@
           "durationMinutes",
           "billable",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "approval",
+          "original",
+          "addedBySm",
+          "editedBySm",
+          "pendingChange"
         ]
       },
       "TimeEntryPage": {
@@ -1642,77 +1705,6 @@
           }
         }
       },
-      "TimeEntrySnapshot": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "userId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
-          },
-          "taskId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "workDate": {
-            "type": "string",
-            "format": "date",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-          },
-          "durationMinutes": {
-            "type": "integer",
-            "minimum": 15,
-            "maximum": 1440,
-            "multipleOf": 15
-          },
-          "note": {
-            "type": "string",
-            "maxLength": 500
-          },
-          "billable": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "userId",
-          "taskId",
-          "workDate",
-          "durationMinutes",
-          "billable"
-        ]
-      },
-      "TimeEntryAdjustment": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "by": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
-          },
-          "at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "created",
-              "updated",
-              "deleted"
-            ]
-          },
-          "before": {
-            "$ref": "#/components/schemas/TimeEntrySnapshot"
-          }
-        },
-        "required": [
-          "by",
-          "at",
-          "kind"
-        ]
-      },
       "TimesheetEntry": {
         "type": "object",
         "additionalProperties": false,
@@ -1770,11 +1762,63 @@
             "minLength": 1,
             "maxLength": 128
           },
-          "adjustments": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TimeEntryAdjustment"
-            }
+          "approval": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": false,
+            "properties": {
+              "approvedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "approvedBy": {
+                "type": "string"
+              },
+              "approvedMinutes": {
+                "type": "integer",
+                "minimum": 0,
+                "multipleOf": 15
+              }
+            },
+            "required": [
+              "approvedAt",
+              "approvedBy",
+              "approvedMinutes"
+            ]
+          },
+          "original": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": false,
+            "properties": {
+              "durationMinutes": {
+                "type": "integer",
+                "minimum": 15,
+                "multipleOf": 15
+              },
+              "taskId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "workDate": {
+                "type": "string",
+                "format": "date"
+              }
+            },
+            "required": [
+              "durationMinutes",
+              "taskId",
+              "workDate"
+            ]
+          },
+          "addedBySm": {
+            "type": "boolean"
+          },
+          "editedBySm": {
+            "type": "boolean"
+          },
+          "pendingChange": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -1787,7 +1831,11 @@
           "billable",
           "createdAt",
           "updatedAt",
-          "adjustments"
+          "approval",
+          "original",
+          "addedBySm",
+          "editedBySm",
+          "pendingChange"
         ]
       },
       "Timesheet": {
@@ -1864,6 +1912,17 @@
           "version": {
             "type": "integer",
             "minimum": 0
+          },
+          "round": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "includeApproved": {
+            "type": "boolean"
+          },
+          "currentApprovalRequestId": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -1874,7 +1933,10 @@
           "status",
           "totalMinutes",
           "dailyMinutes",
-          "version"
+          "version",
+          "round",
+          "includeApproved",
+          "currentApprovalRequestId"
         ]
       },
       "TimesheetPage": {
@@ -1922,8 +1984,7 @@
             "minimum": 0
           },
           "requestedMinutes": {
-            "type": "integer",
-            "minimum": 0
+            "type": "integer"
           },
           "remainingMinutes": {
             "type": "integer",
@@ -1936,6 +1997,24 @@
           },
           "exceedsBudget": {
             "type": "boolean"
+          },
+          "deltaMinutes": {
+            "type": "integer"
+          },
+          "unapprovedMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "approvedMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "currentApprovedMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "approvedDeltaMinutes": {
+            "type": "integer"
           }
         },
         "required": [
@@ -1947,7 +2026,12 @@
           "requestedMinutes",
           "remainingMinutes",
           "shortfallMinutes",
-          "exceedsBudget"
+          "exceedsBudget",
+          "deltaMinutes",
+          "unapprovedMinutes",
+          "approvedMinutes",
+          "currentApprovedMinutes",
+          "approvedDeltaMinutes"
         ]
       },
       "CreateReviewEntry": {
@@ -6739,7 +6823,24 @@
           }
         },
         "x-required-permissions": [],
-        "x-forward-permissions": true
+        "x-forward-permissions": true,
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "includeApproved": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/timesheets/{timesheetId}": {
@@ -7092,7 +7193,7 @@
             }
           },
           "409": {
-            "description": "Conflict (TIMESHEET_NOT_SUBMITTED, BUDGET_RESERVED, DAILY_LIMIT_EXCEEDED)",
+            "description": "Conflict (TIMESHEET_NOT_SUBMITTED, BUDGET_RESERVED, DAILY_LIMIT_EXCEEDED, ENTRY_OUTSIDE_ROUND)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7169,7 +7270,7 @@
             }
           },
           "409": {
-            "description": "Conflict (TIMESHEET_NOT_SUBMITTED, BUDGET_RESERVED)",
+            "description": "Conflict (TIMESHEET_NOT_SUBMITTED, BUDGET_RESERVED, ENTRY_OUTSIDE_ROUND)",
             "content": {
               "application/problem+json": {
                 "schema": {

@@ -970,20 +970,11 @@ describe('project timesheet response schemas and contracts', () => {
     billable: true,
     createdAt: now,
     updatedAt: now,
-    adjustments: [
-      {
-        by: 'sm-1',
-        at: now,
-        kind: 'updated',
-        before: {
-          userId: 'member-1',
-          taskId,
-          workDate: '2026-12-07',
-          durationMinutes: 60,
-          billable: false,
-        },
-      },
-    ],
+    approval: { approvedAt: now, approvedBy: 'sm-1', approvedMinutes: 60 },
+    original: { durationMinutes: 60, taskId, workDate: '2026-12-07' },
+    addedBySm: false,
+    editedBySm: true,
+    pendingChange: true,
   };
 
   const deletedEntry = {
@@ -998,21 +989,11 @@ describe('project timesheet response schemas and contracts', () => {
     updatedAt: now,
     deletedAt: now,
     deletedBy: 'sm-1',
-    adjustments: [
-      {
-        by: 'sm-1',
-        at: now,
-        kind: 'deleted',
-        before: {
-          userId: 'member-1',
-          taskId,
-          workDate: '2026-12-08',
-          durationMinutes: 30,
-          note: 'Duplicate entry',
-          billable: false,
-        },
-      },
-    ],
+    approval: { approvedAt: now, approvedBy: 'sm-1', approvedMinutes: 30 },
+    original: { durationMinutes: 30, taskId, workDate: '2026-12-08' },
+    addedBySm: false,
+    editedBySm: true,
+    pendingChange: true,
   };
 
   const smCreatedEntry = {
@@ -1025,13 +1006,11 @@ describe('project timesheet response schemas and contracts', () => {
     billable: false,
     createdAt: now,
     updatedAt: now,
-    adjustments: [
-      {
-        by: 'sm-1',
-        at: now,
-        kind: 'created',
-      },
-    ],
+    approval: null,
+    original: null,
+    addedBySm: true,
+    editedBySm: false,
+    pendingChange: false,
   };
 
   const summaryTimesheet = {
@@ -1040,6 +1019,9 @@ describe('project timesheet response schemas and contracts', () => {
     weekStart: '2026-12-07',
     weekEnd: '2026-12-13',
     status: 'submitted',
+    round: 2,
+    includeApproved: true,
+    currentApprovalRequestId: 'round-request-2',
     submittedBy: 'pm-1',
     submittedAt: now,
     totalMinutes: 135,
@@ -1070,7 +1052,12 @@ describe('project timesheet response schemas and contracts', () => {
     budgetMinutes: 480,
     consumedMinutes: 60,
     reservedMinutes: 30,
-    requestedMinutes: 135,
+    requestedMinutes: 45,
+    deltaMinutes: 45,
+    unapprovedMinutes: 45,
+    approvedMinutes: 90,
+    currentApprovedMinutes: 90,
+    approvedDeltaMinutes: 0,
     remainingMinutes: 390,
     shortfallMinutes: 0,
     exceedsBudget: false,
@@ -1082,7 +1069,12 @@ describe('project timesheet response schemas and contracts', () => {
     budgetMinutes: null,
     consumedMinutes: 60,
     reservedMinutes: 0,
-    requestedMinutes: 135,
+    requestedMinutes: 45,
+    deltaMinutes: 45,
+    unapprovedMinutes: 45,
+    approvedMinutes: 90,
+    currentApprovedMinutes: 90,
+    approvedDeltaMinutes: 0,
     remainingMinutes: null,
     shortfallMinutes: 0,
     exceedsBudget: false,
@@ -1103,13 +1095,16 @@ describe('project timesheet response schemas and contracts', () => {
   const post = (name: string, payload: unknown) =>
     app.inject({ method: 'POST', url: `/${name}`, payload: payload as object });
 
-  it('validates Timesheet virtual draft, summary, and audit detail payloads strictly', async () => {
+  it('validates Timesheet virtual draft, summary, and review detail payloads strictly', async () => {
     const virtualDraft = {
       id: null,
       projectId,
       weekStart: '2026-12-07',
       weekEnd: '2026-12-13',
       status: 'draft',
+      round: 0,
+      includeApproved: false,
+      currentApprovalRequestId: null,
       totalMinutes: 0,
       dailyMinutes: { '2026-12-07': 0 },
       entries: [],
@@ -1129,22 +1124,13 @@ describe('project timesheet response schemas and contracts', () => {
       { ...detailTimesheet, entries: [{ ...baseEntry, unknown: true }] },
       {
         ...detailTimesheet,
-        entries: [{ ...baseEntry, adjustments: [{ ...baseEntry.adjustments[0], extra: true }] }],
+        entries: [{ ...baseEntry, approval: { ...baseEntry.approval, extra: true } }],
       },
       {
         ...detailTimesheet,
-        entries: [
-          {
-            ...baseEntry,
-            adjustments: [
-              {
-                ...baseEntry.adjustments[0],
-                before: { ...baseEntry.adjustments[0].before, extra: true },
-              },
-            ],
-          },
-        ],
+        entries: [{ ...baseEntry, original: { ...baseEntry.original, extra: true } }],
       },
+      { ...detailTimesheet, entries: [{ ...baseEntry, adjustments: [] }] },
     ]) {
       expect((await post('Timesheet', invalid)).statusCode).toBe(400);
     }
@@ -1154,7 +1140,11 @@ describe('project timesheet response schemas and contracts', () => {
     expect((await post('TimesheetPage', { items: [summaryTimesheet], pageInfo })).statusCode).toBe(200);
     expect((await post('TimesheetPage', { items: [summaryTimesheet], pageInfo, extra: 1 })).statusCode).toBe(400);
 
-    for (const impact of [boundedBudgetImpact, unlimitedBudgetImpact]) {
+    for (const impact of [
+      boundedBudgetImpact, unlimitedBudgetImpact,
+      { ...boundedBudgetImpact, requestedMinutes: -30, deltaMinutes: -30, approvedDeltaMinutes: -75, currentApprovedMinutes: 15 },
+      { ...boundedBudgetImpact, requestedMinutes: 0, deltaMinutes: 0, approvedDeltaMinutes: -45, currentApprovedMinutes: 45 },
+    ]) {
       expect((await post('BudgetImpact', impact)).statusCode).toBe(200);
     }
     expect((await post('BudgetImpact', { ...boundedBudgetImpact, extra: true })).statusCode).toBe(400);
@@ -1198,6 +1188,7 @@ describe('project timesheet response schemas and contracts', () => {
       'TIMESHEET_NOT_SUBMITTED',
       'TIMESHEET_LOCKED',
       'BUDGET_RESERVED',
+      'ENTRY_OUTSIDE_ROUND',
       'PROJECT_ARCHIVED',
     ]) {
       expect(text).toContain(code);
