@@ -782,3 +782,30 @@ it('loads admin and project activity routes with their access policies', async (
     ]),
   );
 });
+
+it('loads all six notification routes as authenticated-only without forwarding permissions', async () => {
+  const spec = await loadSpec(
+    path.resolve(__dirname, '../../specs/identity/openapi.yml'),
+  );
+  const routes = spec.routes.filter((r) =>
+    r.operationId.startsWith('notification.'),
+  );
+  expect(routes).toHaveLength(6);
+  for (const [method, routePath, operationId, successStatus] of [
+    ['get', '/notifications', 'notification.list', 200],
+    ['get', '/notifications/unread-count', 'notification.unreadCount', 200],
+    ['post', '/notifications/{id}/read', 'notification.markRead', 200],
+    ['post', '/notifications/read-all', 'notification.markAllRead', 200],
+    ['delete', '/notifications/{id}', 'notification.delete', 204],
+    ['delete', '/notifications', 'notification.deleteAll', 204],
+  ] as const) {
+    expect(routes).toContainEqual({
+      method,
+      path: routePath,
+      operationId,
+      successStatus,
+      requiresAuth: true,
+      permissions: [],
+    });
+  }
+});
