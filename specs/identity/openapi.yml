@@ -667,6 +667,8 @@
             "type": "string",
             "enum": [
               "active",
+              "submitted",
+              "completed",
               "archived"
             ]
           },
@@ -728,6 +730,73 @@
           "reservedMinutes": {
             "type": "integer",
             "minimum": 0
+          },
+          "reviewRound": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "submittedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "statusBeforeArchive": {
+            "type": "string",
+            "enum": [
+              "active",
+              "completed",
+              null
+            ],
+            "nullable": true
+          },
+          "currentApprovalRequestId": {
+            "type": "string",
+            "nullable": true
+          },
+          "decision": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": false,
+            "properties": {
+              "by": {
+                "type": "string"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "note": {
+                "type": "string"
+              },
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "approved",
+                  "rejected"
+                ]
+              },
+              "reasonCode": {
+                "type": "string",
+                "enum": [
+                  "SETTLEMENT_FAILED",
+                  "APPROVAL_REJECTED",
+                  "APPROVAL_EXPIRED",
+                  "SELF_APPROVAL_NOT_ALLOWED",
+                  null
+                ],
+                "nullable": true
+              }
+            },
+            "required": [
+              "by",
+              "at",
+              "decision",
+              "reasonCode"
+            ]
           }
         },
         "required": [
@@ -808,6 +877,8 @@
             "type": "string",
             "enum": [
               "active",
+              "submitted",
+              "completed",
               "archived"
             ]
           },
@@ -882,6 +953,73 @@
           "reservedMinutes": {
             "type": "integer",
             "minimum": 0
+          },
+          "reviewRound": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "submittedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "statusBeforeArchive": {
+            "type": "string",
+            "enum": [
+              "active",
+              "completed",
+              null
+            ],
+            "nullable": true
+          },
+          "currentApprovalRequestId": {
+            "type": "string",
+            "nullable": true
+          },
+          "decision": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": false,
+            "properties": {
+              "by": {
+                "type": "string"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "note": {
+                "type": "string"
+              },
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "approved",
+                  "rejected"
+                ]
+              },
+              "reasonCode": {
+                "type": "string",
+                "enum": [
+                  "SETTLEMENT_FAILED",
+                  "APPROVAL_REJECTED",
+                  "APPROVAL_EXPIRED",
+                  "SELF_APPROVAL_NOT_ALLOWED",
+                  null
+                ],
+                "nullable": true
+              }
+            },
+            "required": [
+              "by",
+              "at",
+              "decision",
+              "reasonCode"
+            ]
           }
         },
         "required": [
@@ -2223,6 +2361,482 @@
         "required": [
           "updatedCount",
           "readAt"
+        ]
+      },
+      "ProjectSubmitReadiness": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "submitted",
+              "completed",
+              "archived"
+            ]
+          },
+          "reviewRound": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "NO_TASKS",
+                    "TASK_NOT_DONE",
+                    "WEEK_NOT_APPROVED",
+                    "APPROVAL_PENDING"
+                  ]
+                },
+                "taskId": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string"
+                },
+                "weekStart": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "requestId": {
+                  "type": "string"
+                },
+                "subjectType": {
+                  "type": "string"
+                },
+                "subjectId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code"
+              ]
+            }
+          }
+        },
+        "required": [
+          "projectId",
+          "status",
+          "reviewRound",
+          "ready",
+          "reasons"
+        ]
+      },
+      "ProjectReview": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "$ref": "#/components/schemas/Project"
+          },
+          "reviewRound": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "entries": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ProjectReviewEntry"
+                }
+              },
+              "pageInfo": {
+                "$ref": "#/components/schemas/PageInfo"
+              }
+            },
+            "required": [
+              "items",
+              "pageInfo"
+            ]
+          },
+          "filteredTotals": {
+            "type": "object",
+            "description": "Live (not deleted) minutes matching userId, taskId and weekStart; totals stays project-wide.",
+            "properties": {
+              "totalMinutes": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "totalMinutes"
+            ]
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "totalMinutes": {
+                "type": "integer"
+              },
+              "byMember": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "userId": {
+                      "type": "string"
+                    },
+                    "durationMinutes": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "durationMinutes"
+                  ]
+                }
+              },
+              "byTask": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "taskId": {
+                      "type": "string"
+                    },
+                    "durationMinutes": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "taskId",
+                    "durationMinutes"
+                  ]
+                }
+              },
+              "byWeek": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "weekStart": {
+                      "type": "string"
+                    },
+                    "durationMinutes": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "weekStart",
+                    "durationMinutes"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "totalMinutes",
+              "byMember",
+              "byTask",
+              "byWeek"
+            ]
+          },
+          "budget": {
+            "$ref": "#/components/schemas/ProjectReviewBudget"
+          }
+        },
+        "required": [
+          "project",
+          "reviewRound",
+          "entries",
+          "totals",
+          "filteredTotals",
+          "budget"
+        ]
+      },
+      "ProjectReviewEntryResult": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/ProjectReviewEntry"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/ProjectReviewBudget"
+          }
+        },
+        "required": [
+          "entry",
+          "budget"
+        ]
+      },
+      "ProjectReviewCreateEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "workDate": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "minimum": 15,
+            "maximum": 1440,
+            "multipleOf": 15,
+            "description": "Duration in minutes; a multiple of 15."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "billable": {
+            "type": "boolean",
+            "default": false
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reviewRound": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "taskId",
+          "workDate",
+          "durationMinutes",
+          "version",
+          "reviewRound"
+        ]
+      },
+      "ProjectReviewUpdateEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "workDate": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "minimum": 15,
+            "maximum": 1440,
+            "multipleOf": 15,
+            "description": "Duration in minutes; a multiple of 15."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "billable": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reviewRound": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "version",
+          "reviewRound"
+        ]
+      },
+      "ProjectReviewEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workDate": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "minimum": 15,
+            "maximum": 1440,
+            "multipleOf": 15,
+            "description": "Duration in minutes; a multiple of 15."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "billable": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deletedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deletedBy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "approval": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": false,
+            "properties": {
+              "approvedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "approvedBy": {
+                "type": "string"
+              },
+              "approvedMinutes": {
+                "type": "integer",
+                "minimum": 0,
+                "multipleOf": 15
+              }
+            },
+            "required": [
+              "approvedAt",
+              "approvedBy",
+              "approvedMinutes"
+            ]
+          },
+          "original": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": false,
+            "properties": {
+              "durationMinutes": {
+                "type": "integer",
+                "minimum": 15,
+                "multipleOf": 15
+              },
+              "taskId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "workDate": {
+                "type": "string",
+                "format": "date"
+              }
+            },
+            "required": [
+              "durationMinutes",
+              "taskId",
+              "workDate"
+            ]
+          },
+          "addedBySm": {
+            "type": "boolean"
+          },
+          "editedBySm": {
+            "type": "boolean"
+          },
+          "pendingChange": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "weekStart": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "projectId",
+          "taskId",
+          "workDate",
+          "durationMinutes",
+          "billable",
+          "createdAt",
+          "updatedAt",
+          "approval",
+          "original",
+          "addedBySm",
+          "editedBySm",
+          "pendingChange",
+          "version",
+          "weekStart"
+        ]
+      },
+      "ProjectReviewBudget": {
+        "type": "object",
+        "properties": {
+          "budgetMinutes": {
+            "type": "integer",
+            "nullable": true
+          },
+          "consumedMinutes": {
+            "type": "integer"
+          },
+          "reservedMinutes": {
+            "type": "integer"
+          },
+          "pendingSettlementDelta": {
+            "type": "integer"
+          },
+          "overBudget": {
+            "type": "boolean"
+          },
+          "shortfallMinutes": {
+            "type": "integer"
+          },
+          "projectId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "budgetMinutes",
+          "consumedMinutes",
+          "reservedMinutes",
+          "pendingSettlementDelta",
+          "overBudget",
+          "shortfallMinutes",
+          "projectId"
         ]
       }
     }
@@ -4177,6 +4791,8 @@
               "type": "string",
               "enum": [
                 "active",
+                "submitted",
+                "completed",
                 "archived"
               ]
             }
@@ -8011,6 +8627,685 @@
           }
         },
         "x-required-permissions": []
+      }
+    },
+    "/projects/{projectId}/submit": {
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      ],
+      "post": {
+        "operationId": "resource.projects.submit",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (PROJECT_NOT_READY, PROJECT_LOCKED, PROJECT_NOT_SUBMITTED, PROJECT_COMPLETED, BUDGET_RESERVED, CONCURRENT_UPDATE)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [],
+        "x-forward-permissions": true
+      }
+    },
+    "/projects/{projectId}/submit-readiness": {
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      ],
+      "get": {
+        "operationId": "resource.projects.submitReadiness",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSubmitReadiness"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (PROJECT_NOT_READY, PROJECT_LOCKED, PROJECT_NOT_SUBMITTED, PROJECT_COMPLETED, BUDGET_RESERVED, CONCURRENT_UPDATE)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [],
+        "x-forward-permissions": true
+      }
+    },
+    "/projects/{projectId}/review": {
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      ],
+      "get": {
+        "operationId": "resource.projects.review",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectReview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (PROJECT_NOT_READY, PROJECT_LOCKED, PROJECT_NOT_SUBMITTED, PROJECT_COMPLETED, BUDGET_RESERVED, CONCURRENT_UPDATE)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [],
+        "x-forward-permissions": true,
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "workDate"
+              ]
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "anchor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "description": "Only entries of this user.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "taskId",
+            "in": "query",
+            "description": "Only entries of this task.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "weekStart",
+            "in": "query",
+            "description": "Only entries of the week starting on this Monday (400 INVALID_WEEK otherwise).",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "includeDeleted",
+            "in": "query",
+            "description": "Include entries removed during review. A cursor is only valid with the filters that produced it.",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ]
+      }
+    },
+    "/projects/{projectId}/review/entries": {
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      ],
+      "post": {
+        "operationId": "resource.projects.review.entries.add",
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectReviewEntryResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (PROJECT_NOT_READY, PROJECT_LOCKED, PROJECT_NOT_SUBMITTED, PROJECT_COMPLETED, BUDGET_RESERVED, CONCURRENT_UPDATE, IDEMPOTENCY_KEY_USED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [],
+        "x-forward-permissions": true,
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Optional idempotency key; retry with the same key by the same actor returns 201 with the existing entry, or 409 IDEMPOTENCY_KEY_USED if the key created an entry in another project. Deleting the entry releases the key.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectReviewCreateEntry"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/review/entries/{entryId}": {
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "entryId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "resource.projects.review.entries.update",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectReviewEntryResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (PROJECT_NOT_READY, PROJECT_LOCKED, PROJECT_NOT_SUBMITTED, PROJECT_COMPLETED, BUDGET_RESERVED, CONCURRENT_UPDATE)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [],
+        "x-forward-permissions": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectReviewUpdateEntry"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "resource.projects.review.entries.delete",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectReviewEntryResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (PROJECT_NOT_READY, PROJECT_LOCKED, PROJECT_NOT_SUBMITTED, PROJECT_COMPLETED, BUDGET_RESERVED, CONCURRENT_UPDATE)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [],
+        "x-forward-permissions": true,
+        "parameters": [
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "reviewRound",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ]
       }
     }
   }

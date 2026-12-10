@@ -551,6 +551,12 @@ describe('identity contract', () => {
       ['resource.projects.restore', 'post', '/projects/{projectId}/restore', ['projects:manage-all'], 200],
       ['resource.projects.delete', 'delete', '/projects/{projectId}', ['projects:delete'], 204],
       ['resource.projects.setManager', 'put', '/projects/{projectId}/manager', ['projects:manage-all'], 200],
+      ['resource.projects.submit', 'post', '/projects/{projectId}/submit', [], 200],
+      ['resource.projects.submitReadiness', 'get', '/projects/{projectId}/submit-readiness', [], 200],
+      ['resource.projects.review', 'get', '/projects/{projectId}/review', [], 200],
+      ['resource.projects.review.entries.add', 'post', '/projects/{projectId}/review/entries', [], 201],
+      ['resource.projects.review.entries.update', 'patch', '/projects/{projectId}/review/entries/{entryId}', [], 200],
+      ['resource.projects.review.entries.delete', 'delete', '/projects/{projectId}/review/entries/{entryId}', [], 200],
       // Members
       ['resource.projects.members.list', 'get', '/projects/{projectId}/members', [], 200],
       ['resource.projects.members.add', 'post', '/projects/{projectId}/members', [], 201],
@@ -1063,6 +1069,20 @@ describe('project timesheet response schemas and contracts', () => {
     exceedsBudget: false,
   };
 
+  const projectReview = {
+    project: { id: projectId, key: 'RM', name: 'Resource management', status: 'submitted',
+      managerId: 'pm-1', memberCount: 2, createdBy: 'pm-1', createdAt: now, updatedAt: now,
+      version: 2, myRole: null, budgetMinutes: 480, consumedMinutes: 60, reservedMinutes: 0,
+      reviewRound: 1, submittedBy: 'pm-1', submittedAt: now, currentApprovalRequestId: timesheetId },
+    reviewRound: 1,
+    entries: { items: [{ ...baseEntry, version: 2, weekStart: '2026-12-07' }], pageInfo },
+    totals: { totalMinutes: 90, byMember: [{ userId: 'member-1', durationMinutes: 90 }],
+      byTask: [{ taskId, durationMinutes: 90 }], byWeek: [{ weekStart: '2026-12-07', durationMinutes: 90 }] },
+    filteredTotals: { totalMinutes: 90 },
+    budget: { projectId, budgetMinutes: 480, consumedMinutes: 60, reservedMinutes: 0,
+      pendingSettlementDelta: 30, overBudget: false, shortfallMinutes: 0 },
+  };
+
   const unlimitedBudgetImpact = {
     timesheetId,
     projectId,
@@ -1084,13 +1104,20 @@ describe('project timesheet response schemas and contracts', () => {
     specDoc = await SwaggerParser.dereference(
       path.resolve(__dirname, '../../specs/identity/openapi.yml'),
     ) as OpenAPIV3.Document;
-    for (const name of ['Timesheet', 'TimesheetPage', 'BudgetImpact', 'ReviewEntryResult']) {
+    for (const name of ['Timesheet', 'TimesheetPage', 'BudgetImpact', 'ReviewEntryResult', 'ProjectReview']) {
       app.post(`/${name}`, { schema: { body: specDoc.components!.schemas![name] } }, async (request) => request.body);
     }
     await app.ready();
   });
 
   afterAll(async () => adapter.close());
+
+  it('accepts a project review response with nested entries and settlement', async () => {
+    const response = await app.inject({ method: 'POST', url: '/ProjectReview', payload: projectReview });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(projectReview);
+  });
+
 
   const post = (name: string, payload: unknown) =>
     app.inject({ method: 'POST', url: `/${name}`, payload: payload as object });

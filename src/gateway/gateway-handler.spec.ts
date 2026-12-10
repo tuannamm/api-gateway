@@ -21,6 +21,7 @@ const routes: RouteDefinition[] = [
   { method: 'post', path: '/users', operationId: 'user.create', successStatus: 201, requiresAuth: false },
   { method: 'delete', path: '/users/{id}', operationId: 'user.remove', successStatus: 204, requiresAuth: false },
   { method: 'get', path: '/orphans', operationId: 'orphan.list', successStatus: 200, requiresAuth: false },
+  { method: 'delete', path: '/projects/{projectId}/review/entries/{entryId}', operationId: 'resource.projects.review.entries.delete', successStatus: 200, requiresAuth: false },
 ];
 
 type Behaviour = (pattern: string, payload: GatewayData, instance: Instance) => unknown;
@@ -65,6 +66,11 @@ function setup(
 }
 
 describe('GatewayHandler: success path', () => {
+  it('forwards query values as strings for every route, leaving coercion to the service', async () => {
+    const { handle, calls } = setup();
+    await handle({ method: 'DELETE', url: '/projects/p/review/entries/e?version=2&reviewRound=1' });
+    expect(calls[0].payload).toMatchObject({ projectId: 'p', entryId: 'e', version: '2', reviewRound: '1' });
+  });
   it('sends the operationId as the pattern with a flat allowlisted payload and no double envelope', async () => {
     const { handle, calls } = setup();
 
