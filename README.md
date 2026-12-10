@@ -34,6 +34,7 @@ cd apps/api-gateway && npm run start:dev
 | `GATEWAY_CORS_ORIGINS` | Không | (tắt) | Origin được phép gọi từ trình duyệt, cách nhau bằng dấu phẩy, đúng dạng `http://localhost:3001` (không path, không `*`) |
 | `KEYCLOAK_ISSUER` | Khi có route bảo vệ | - | Issuer trong access token JWT |
 | `KEYCLOAK_AUDIENCE` | Khi có route bảo vệ | - | Audience kỳ vọng của access token |
+| `KEYCLOAK_JWKS_URL` | Không | `<KEYCLOAK_ISSUER>/protocol/openid-connect/certs` | Địa chỉ lấy khoá công khai, dùng khi gateway gọi Keycloak qua địa chỉ khác với issuer (vd. Docker) |
 | `AUTHZ_CACHE_TTL_MS` | Không | `30000` | TTL cache permission của user |
 | `AUTHZ_CACHE_MAX_ENTRIES` | Không | `10000` | Số entry tối đa của cache permission |
 

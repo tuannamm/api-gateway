@@ -33,6 +33,13 @@ describe('Keycloak JWT verification', () => {
     const other = await generateKeyPair('RS256');
     await expect(auth.authenticate(`Bearer ${await token().sign(other.privateKey)}`)).rejects.toMatchObject({ status: 401 });
   });
+  it('fetches keys from an explicit JWKS URL while still requiring the token issuer', async () => {
+    const publicIssuer = 'http://unreachable.invalid/realms/test';
+    const split = new JwtAuthenticator(publicIssuer, 'w-identity', `${issuer}/protocol/openid-connect/certs`);
+    const accepted = await token().setIssuer(publicIssuer).sign(key.privateKey);
+    expect(await split.authenticate(`Bearer ${accepted}`)).toEqual({ sub: 'alice', iss: publicIssuer });
+    await expect(split.authenticate(`Bearer ${await token().sign(key.privateKey)}`)).rejects.toMatchObject({ status: 401 });
+  });
   it('refreshes JWKS when key rotates', async () => {
     const rotated = await generateKeyPair('RS256');
     jwks.push({ ...await exportJWK(rotated.publicKey), kid: 'two', alg: 'RS256' });

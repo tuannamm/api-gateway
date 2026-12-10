@@ -606,7 +606,7 @@ describe('identity contract', () => {
 
     // Các route không phải resource.* giữ nguyên không bật x-forward-permissions.
     const nonResourceFlagged = routes.filter(
-      (r) => !r.operationId.startsWith('resource.') && !r.operationId.startsWith('approval.') && r.operationId !== 'projects.activities.list' && r.forwardPermissions,
+      (r) => !r.operationId.startsWith('resource.') && !r.operationId.startsWith('approval.') && !r.operationId.startsWith('dashboard.') && r.operationId !== 'projects.activities.list' && r.operationId !== 'activity.list' && r.forwardPermissions,
     );
     expect(nonResourceFlagged).toEqual([]);
   });
@@ -836,7 +836,7 @@ describe('input field name validation (findSpecNameIssues)', () => {
   });
 });
 
-it('loads admin and project activity routes with their access policies', async () => {
+it('loads global and project activity routes with their access policies', async () => {
   const spec = await loadSpec(
     path.resolve(__dirname, '../../specs/identity/openapi.yml'),
   );
@@ -845,7 +845,9 @@ it('loads admin and project activity routes with their access policies', async (
       expect.objectContaining({
         path: '/activities',
         operationId: 'activity.list',
-        permissions: ['activities:read-all'],
+        requiresAuth: true,
+        permissions: [],
+        forwardPermissions: true,
       }),
       expect.objectContaining({
         path: '/projects/{projectId}/activities',
@@ -1220,5 +1222,164 @@ describe('project timesheet response schemas and contracts', () => {
     ]) {
       expect(text).toContain(code);
     }
+  });
+});
+
+describe('dashboard routes and response schemas', () => {
+  const adapter = new FastifyAdapter({
+    ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
+  });
+  const app = adapter.getInstance();
+  let specDoc: OpenAPIV3.Document;
+
+  const schemaNames = [
+    'DashboardMeResponse',
+    'DashboardProjectsPageResponse',
+    'DashboardProjectDetailResponse',
+    'DashboardCompanyResponse',
+    'DashboardAdminResponse',
+  ] as const;
+
+  beforeAll(async () => {
+    specDoc = await SwaggerParser.dereference(
+      path.resolve(__dirname, '../../specs/identity/openapi.yml'),
+    ) as OpenAPIV3.Document;
+    for (const name of schemaNames) {
+      app.post(`/${name}`, { schema: { body: specDoc.components!.schemas![name] } }, async (request) => request.body);
+    }
+    await app.ready();
+  });
+
+  afterAll(async () => adapter.close());
+
+  const post = (name: string, payload: unknown) =>
+    app.inject({ method: 'POST', url: `/${name}`, payload: payload as object });
+
+  it('loads all five dashboard routes with permissions, forwarding, and query params', async () => {
+    const { routes } = await loadSpec(path.resolve(__dirname, '../../specs/identity/openapi.yml'));
+    const dashboardRoutes = routes.filter((r) => r.operationId.startsWith('dashboard.'));
+    expect(dashboardRoutes).toHaveLength(5);
+
+    const expected: Array<[string, string, string, string[]]> = [
+      ['get', '/dashboard/me', 'dashboard.me', []],
+      ['get', '/dashboard/projects', 'dashboard.projects.list', []],
+      ['get', '/dashboard/projects/{projectId}', 'dashboard.projects.get', []],
+      ['get', '/dashboard/company', 'dashboard.company', []],
+      ['get', '/dashboard/admin', 'dashboard.admin', ['users:read']],
+    ];
+    for (const [method, routePath, operationId, permissions] of expected) {
+      expect(dashboardRoutes).toContainEqual({
+        method,
+        path: routePath,
+        operationId,
+        successStatus: 200,
+        requiresAuth: true,
+        permissions,
+        forwardPermissions: true,
+      });
+    }
+
+    for (const routePath of [
+      '/dashboard/me',
+      '/dashboard/projects',
+      '/dashboard/projects/{projectId}',
+      '/dashboard/company',
+      '/dashboard/admin',
+    ]) {
+      const op = specDoc.paths[routePath]?.get as OpenAPIV3.OperationObject;
+      const params = (op.parameters ?? []) as OpenAPIV3.ParameterObject[];
+      expect(params.some((p) => p.name === 'widgets' && p.in === 'query')).toBe(true);
+    }
+
+    const listOp = specDoc.paths['/dashboard/projects']?.get as OpenAPIV3.OperationObject;
+    const listParams = (listOp.parameters ?? []) as OpenAPIV3.ParameterObject[];
+    expect(listParams.map((p) => p.name)).toEqual(['cursor', 'limit', 'widgets']);
+    const limitSchema = listParams.find((p) => p.name === 'limit')?.schema as OpenAPIV3.SchemaObject;
+    expect(limitSchema.maximum).toBe(500);
+    expect(limitSchema.default).toBe(20);
+  });
+
+  it('validates all five dashboard response schemas strictly (full, partial widgets, over-budget negative remaining)', async () => {
+    const asOf = '2026-12-10T12:00:00.000Z';
+    const taskCounts = { todo: 1, in_progress: 2, in_review: 1, done: 3 };
+    const trend = [{ weekStart: '2026-12-07', loggedMinutes: 120, approvedMinutes: 60 }];
+    const warnCard = {
+      projectId: 'p-1',
+      projectName: 'Alpha',
+      key: 'ALP',
+      status: 'active',
+      taskCounts,
+      budget: {
+        budgetMinutes: 300,
+        consumedMinutes: 200,
+        reservedMinutes: 40,
+        remainingMinutes: 60,
+        usageRatio: 0.8,
+        level: 'warn',
+      },
+      weeksNeedingAction: [{ weekStart: '2026-12-07', status: 'draft' }],
+      submitReady: false,
+      readinessReasons: ['TASK_NOT_DONE', 'WEEK_NOT_APPROVED'],
+    };
+    const overCard = {
+      ...warnCard,
+      projectId: 'p-2',
+      budget: {
+        budgetMinutes: 60,
+        consumedMinutes: 75,
+        reservedMinutes: 0,
+        remainingMinutes: -15,
+        usageRatio: 1.25,
+        level: 'over',
+      },
+      weeksNeedingAction: [],
+      submitReady: true,
+      readinessReasons: [],
+    };
+
+    const validPayloads: Array<[typeof schemaNames[number], unknown]> = [
+      ['DashboardMeResponse', {
+        tasksByStatus: taskCounts,
+        weekDays: [{ date: '2026-12-07', minutes: 60 }],
+        rejectedTimesheets: [{ timesheetId: 'ts-1', projectId: 'p-1', projectName: 'Alpha', weekStart: '2026-11-30' }],
+        trend,
+        asOf,
+      }],
+      ['DashboardMeResponse', { weekDays: [{ date: '2026-12-07', minutes: 60 }], asOf }],
+      ['DashboardProjectsPageResponse', {
+        items: [warnCard, overCard],
+        pageInfo: { limit: 20, hasNext: false, hasPrev: false, nextCursor: null, prevCursor: null },
+        asOf,
+      }],
+      ['DashboardProjectDetailResponse', { ...overCard, trend, asOf }],
+      ['DashboardCompanyResponse', {
+        pendingApprovals: {
+          byType: [{ type: 'timesheet', count: 2 }],
+          byAge: [{ bucket: 'lt1d', count: 2 }],
+          total: 2,
+        },
+        budgetAlerts: [{ projectId: 'p-2', projectName: 'Beta', usageRatio: 1.25, level: 'over' }],
+        awaitingReview: [{ projectId: 'p-3', projectName: 'Gamma', submittedAt: asOf }],
+        trend,
+        topProjects: [{ projectId: 'p-2', projectName: 'Beta', minutes: 75 }],
+        asOf,
+      }],
+      ['DashboardAdminResponse', {
+        users: { active: 10, disabled: 1 },
+        activityByDay: [{ day: '2026-12-10', count: 5 }],
+        asOf,
+      }],
+    ];
+
+    for (const [name, payload] of validPayloads) {
+      const res = await post(name, payload);
+      expect(res.statusCode).toBe(200);
+    }
+
+    expect((await post('DashboardMeResponse', { tasksByStatus: taskCounts })).statusCode).toBe(400);
+    expect((await post('DashboardMeResponse', { asOf, extra: true })).statusCode).toBe(400);
+    expect((await post('DashboardProjectDetailResponse', { ...warnCard, budget: { ...warnCard.budget, level: 'bad' }, asOf })).statusCode).toBe(400);
+    expect((await post('DashboardCompanyResponse', { budgetAlerts: [{ projectId: 'p-1', projectName: 'A', usageRatio: 0.5, level: 'ok' }], asOf })).statusCode).toBe(400);
+    expect((await post('DashboardAdminResponse', { users: { active: 1 }, asOf })).statusCode).toBe(400);
   });
 });

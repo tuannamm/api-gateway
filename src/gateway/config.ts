@@ -7,7 +7,8 @@ import { ConfigError } from './errors';
  * chọn bằng GATEWAY_PROJECT. Spec nằm ở <GATEWAY_SPECS_DIR>/<project>/<GATEWAY_SPEC_FILE>.
  */
 export interface GatewayConfig {
-  auth?: { issuer: string; audience: string };
+  /** jwksUrl bỏ trống = suy ra từ issuer. */
+  auth?: { issuer: string; audience: string; jwksUrl?: string };
   project: string;
   specsDir: string;
   /** Đường dẫn tuyệt đối tới file spec đã được kiểm tra là tồn tại. */
@@ -186,10 +187,17 @@ function isInside(parent: string, child: string): boolean {
 function loadAuthConfig(env: NodeJS.ProcessEnv): GatewayConfig['auth'] {
   if (!env.KEYCLOAK_ISSUER && !env.KEYCLOAK_AUDIENCE) return undefined;
   if (!env.KEYCLOAK_ISSUER || !env.KEYCLOAK_AUDIENCE) throw new ConfigError('KEYCLOAK_ISSUER and KEYCLOAK_AUDIENCE must be configured together');
+  assertPlainHttpUrl('KEYCLOAK_ISSUER', env.KEYCLOAK_ISSUER);
+  // Khi gateway không gọi được issuer qua đúng địa chỉ trong token (vd. Docker): lấy khoá ở địa chỉ nội bộ.
+  const jwksUrl = env.KEYCLOAK_JWKS_URL?.trim();
+  if (jwksUrl) assertPlainHttpUrl('KEYCLOAK_JWKS_URL', jwksUrl);
+  return { issuer: env.KEYCLOAK_ISSUER.replace(/\/+$/, ''), audience: env.KEYCLOAK_AUDIENCE, ...(jwksUrl && { jwksUrl }) };
+}
+
+function assertPlainHttpUrl(name: string, value: string): void {
   let url: URL;
-  try { url = new URL(env.KEYCLOAK_ISSUER); } catch { throw new ConfigError('KEYCLOAK_ISSUER must be a URL'); }
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new ConfigError('Invalid KEYCLOAK_ISSUER');
-  return { issuer: env.KEYCLOAK_ISSUER.replace(/\/+$/, ''), audience: env.KEYCLOAK_AUDIENCE };
+  try { url = new URL(value); } catch { throw new ConfigError(`${name} must be a URL`); }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new ConfigError(`Invalid ${name}`);
 }
 
 /**

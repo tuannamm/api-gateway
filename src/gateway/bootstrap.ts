@@ -69,7 +69,7 @@ export async function buildGateway(config: GatewayConfig, logger?: GatewayLogger
     : undefined;
 
   const handler = new GatewayHandler({
-    authenticator: config.auth ? new JwtAuthenticator(config.auth.issuer, config.auth.audience) : undefined,
+    authenticator: config.auth ? new JwtAuthenticator(config.auth.issuer, config.auth.audience, config.auth.jwksUrl) : undefined,
     permissionResolver,
     corsOrigins: config.corsOrigins,
     routeTable,

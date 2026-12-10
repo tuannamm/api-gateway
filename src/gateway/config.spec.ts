@@ -144,6 +144,33 @@ describe('loadConfig', () => {
     },
   );
 
+  describe('Keycloak auth', () => {
+    const KEYCLOAK = { GATEWAY_PROJECT: 'demo', KEYCLOAK_ISSUER: 'http://localhost:8081/realms/pm/', KEYCLOAK_AUDIENCE: 'w-identity' };
+
+    it.each([undefined, '', '  '])('leaves jwksUrl unset (derived from the issuer) when KEYCLOAK_JWKS_URL is %p', (value) => {
+      expect(loadConfig(env({ ...KEYCLOAK, KEYCLOAK_JWKS_URL: value })).auth).toStrictEqual({
+        issuer: 'http://localhost:8081/realms/pm',
+        audience: 'w-identity',
+      });
+    });
+
+    it('takes KEYCLOAK_JWKS_URL without changing the issuer', () => {
+      const jwksUrl = 'http://keycloak:8080/realms/pm/protocol/openid-connect/certs';
+      expect(loadConfig(env({ ...KEYCLOAK, KEYCLOAK_JWKS_URL: ` ${jwksUrl} ` })).auth).toStrictEqual({
+        issuer: 'http://localhost:8081/realms/pm',
+        audience: 'w-identity',
+        jwksUrl,
+      });
+    });
+
+    it.each(['not a url', 'ftp://keycloak/certs', 'http://user:pw@keycloak/certs', 'http://keycloak/certs?a=1', 'http://keycloak/certs#x'])(
+      'rejects KEYCLOAK_JWKS_URL %p',
+      (value) => {
+        expect(() => loadConfig(env({ ...KEYCLOAK, KEYCLOAK_JWKS_URL: value }))).toThrow(/KEYCLOAK_JWKS_URL/);
+      },
+    );
+  });
+
   it('reports when the specs directory does not exist', () => {
     expect(() =>
       loadConfig({ GATEWAY_PROJECT: 'demo', GATEWAY_SPECS_DIR: '/nope/specs' }),
