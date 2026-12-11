@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import SwaggerParser from '@apidevtools/swagger-parser';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
@@ -188,6 +189,20 @@ describe('loadSpec', () => {
         }),
       ]),
     );
+  });
+  it('documents self-service names on PATCH /me', () => {
+    const { components } = JSON.parse(
+      readFileSync(
+        path.resolve(__dirname, '../../specs/identity/openapi.yml'),
+        'utf8',
+      ),
+    );
+    for (const name of ['firstName', 'lastName']) {
+      const field = components.schemas.ProfilePatch.properties[name];
+      expect(field).toMatchObject({ minLength: 1, maxLength: 100 });
+      expect(new RegExp(field.pattern, 'u').test('Nguyễn Văn')).toBe(true);
+      expect(new RegExp(field.pattern, 'u').test('A\u0000')).toBe(false);
+    }
   });
   it('compiles a valid spec into routes', async () => {
     const spec = await loadSpec(fixture('demo'));
@@ -602,6 +617,10 @@ describe('identity contract', () => {
       ['resource.taskTypes.update', 'patch', '/task-types/{id}', ['types:manage'], 200],
       ['resource.taskTypes.activate', 'post', '/task-types/{id}/activate', ['types:manage'], 200],
       ['resource.taskTypes.deactivate', 'post', '/task-types/{id}/deactivate', ['types:manage'], 200],
+      ['resource.taskTypes.addField', 'post', '/task-types/{id}/fields', ['types:manage'], 201],
+      ['resource.taskTypes.updateField', 'patch', '/task-types/{id}/fields/{key}', ['types:manage'], 200],
+      ['resource.taskTypes.reorderFields', 'post', '/task-types/{id}/fields/reorder', ['types:manage'], 200],
+      ['resource.taskTypes.getSchema', 'get', '/task-types/{id}/schemas/{version}', [], 200],
     ];
 
     const resourceRoutes = routes.filter((r) =>

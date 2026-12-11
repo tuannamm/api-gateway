@@ -115,6 +115,18 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "firstName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*$"
+          },
+          "lastName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*$"
+          },
           "avatarUrl": {
             "type": "string",
             "minLength": 1,
@@ -1471,6 +1483,24 @@
             "type": "integer",
             "minimum": 1
           },
+          "schemaVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "nullable": true,
+            "description": "Version of the task type's fields this task was created with; null on old tasks"
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "key -> value, validated against the task's own schemaVersion"
+          },
+          "fields": {
+            "type": "array",
+            "description": "Definitions of the task's own schema version (not the latest)",
+            "items": {
+              "$ref": "#/components/schemas/FieldDefinition"
+            }
+          },
           "type": {
             "type": "object",
             "additionalProperties": false,
@@ -1746,6 +1776,16 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "customFields": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "key -> value of the type's fields"
+          },
+          "schemaVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Fields version the client rendered; a different one is SCHEMA_VERSION_CONFLICT"
+          },
           "title": {
             "type": "string",
             "minLength": 1,
@@ -1804,6 +1844,16 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "customFields": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Partial: a value sets a key, null clears it, other keys stay"
+          },
+          "schemaVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Fields version the client rendered; a different one is SCHEMA_VERSION_CONFLICT"
+          },
           "title": {
             "type": "string",
             "minLength": 1,
@@ -2506,6 +2556,20 @@
           "id"
         ]
       },
+      "ActivityPage": {
+        "type": "object",
+        "properties": {
+          "items": { "type": "array", "items": {
+            "type": "object",
+            "properties": {
+              "detail": { "type": "object", "properties": {
+                "key": { "type": "string", "maxLength": 100 },
+                "params": { "type": "object", "maxProperties": 20, "additionalProperties": { "nullable": true, "oneOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }, { "type": "boolean" }] } }
+              }, "required": ["key", "params"] }
+            }
+          } }
+        }
+      },
       "Notification": {
         "type": "object",
         "additionalProperties": false,
@@ -2529,6 +2593,14 @@
           },
           "body": {
             "type": "string"
+          },
+          "content": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": { "title": { "type": "string" }, "body": { "type": "string" } },
+              "required": ["title", "body"]
+            }
           },
           "params": {
             "type": "object",
@@ -3349,6 +3421,413 @@
           "asOf": { "type": "string", "format": "date-time" }
         },
         "required": ["asOf"]
+      },
+      "FieldOption": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ]
+      },
+      "FieldConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Per-type settings: text/textarea maxLength; number min, max, decimals (0-6); multiselect minSelected, maxSelected.",
+        "properties": {
+          "maxLength": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5000
+          },
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          },
+          "decimals": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6
+          },
+          "minSelected": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "maxSelected": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        }
+      },
+      "FieldDefinition": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,39}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "textarea",
+              "number",
+              "date",
+              "datetime",
+              "select",
+              "multiselect",
+              "checkbox",
+              "user",
+              "url",
+              "email"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "defaultValue": {
+            "description": "string, number, boolean or array of strings, by field type; null when absent",
+            "anyOf": [
+              { "type": "string", "nullable": true },
+              { "type": "number" },
+              { "type": "boolean" },
+              { "type": "array", "items": { "type": "string" } }
+            ]
+          },
+          "helpText": {
+            "type": "string",
+            "maxLength": 300,
+            "nullable": true
+          },
+          "order": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "config": {
+            "$ref": "#/components/schemas/FieldConfig"
+          },
+          "options": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/FieldOption"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "type",
+          "required",
+          "defaultValue",
+          "helpText",
+          "order",
+          "active",
+          "config",
+          "options"
+        ]
+      },
+      "TaskType": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A task type with the current version of its custom fields",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,19}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "nullable": true
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "brand",
+              "ok",
+              "warn",
+              "err",
+              "neutral",
+              "violet"
+            ]
+          },
+          "icon": {
+            "type": "string",
+            "enum": [
+              "folder",
+              "check-square",
+              "clock",
+              "clipboard",
+              "stamp",
+              "activity",
+              "users",
+              "calendar",
+              "send",
+              "pencil",
+              "info",
+              "alert"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "schemaVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Moves on every change of the fields"
+          },
+          "fields": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/FieldDefinition"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "color",
+          "icon",
+          "active",
+          "version",
+          "schemaVersion",
+          "fields"
+        ]
+      },
+      "TaskTypeList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskType"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "AddField": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,39}$"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "textarea",
+              "number",
+              "date",
+              "datetime",
+              "select",
+              "multiselect",
+              "checkbox",
+              "user",
+              "url",
+              "email"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "defaultValue": {
+            "description": "string, number, boolean or array of strings, by field type; null when absent",
+            "anyOf": [
+              { "type": "string", "nullable": true },
+              { "type": "number" },
+              { "type": "boolean" },
+              { "type": "array", "items": { "type": "string" } }
+            ]
+          },
+          "helpText": {
+            "type": "string",
+            "maxLength": 300,
+            "nullable": true
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "config": {
+            "$ref": "#/components/schemas/FieldConfig"
+          },
+          "options": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/FieldOption"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Version of the task type (optimistic lock)"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "type",
+          "version"
+        ]
+      },
+      "UpdateField": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Key and type never change. Every effective change makes a new schemaVersion.",
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "defaultValue": {
+            "description": "string, number, boolean or array of strings, by field type; null when absent",
+            "anyOf": [
+              { "type": "string", "nullable": true },
+              { "type": "number" },
+              { "type": "boolean" },
+              { "type": "array", "items": { "type": "string" } }
+            ]
+          },
+          "helpText": {
+            "type": "string",
+            "maxLength": 300,
+            "nullable": true
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "config": {
+            "$ref": "#/components/schemas/FieldConfig"
+          },
+          "options": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/FieldOption"
+            }
+          },
+          "order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 49,
+            "description": "New 0-based position"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Version of the task type (optimistic lock)"
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "ReorderFields": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string"
+            },
+            "description": "Every current field key, once"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Version of the task type (optimistic lock)"
+          }
+        },
+        "required": [
+          "keys",
+          "version"
+        ]
+      },
+      "TaskSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "typeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldDefinition"
+            }
+          }
+        },
+        "required": [
+          "typeId",
+          "version",
+          "fields"
+        ]
       },
       "Type": {
         "type": "object",
@@ -6813,7 +7292,7 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "CONCURRENT_UPDATE, PROJECT_LOCKED, or SCHEMA_VERSION_CONFLICT (details.currentSchemaVersion contains the expected schema version)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6833,7 +7312,7 @@
             }
           },
           "422": {
-            "description": "TYPE_INACTIVE",
+            "description": "TYPE_INACTIVE, CUSTOM_FIELD_INVALID or CUSTOM_FIELD_REQUIRED; details.fields is an array of {key: string|null, rule: string, message: string}",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7109,7 +7588,7 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "CONCURRENT_UPDATE, PROJECT_LOCKED, or SCHEMA_VERSION_CONFLICT (details.currentSchemaVersion contains the expected schema version)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7129,7 +7608,7 @@
             }
           },
           "422": {
-            "description": "TYPE_INACTIVE",
+            "description": "TYPE_IMMUTABLE (task type cannot change), CUSTOM_FIELD_INVALID or CUSTOM_FIELD_REQUIRED; details.fields is an array of {key: string|null, rule: string, message: string}",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8890,7 +9369,8 @@
         ],
         "responses": {
           "200": {
-            "description": "Keyset activity page"
+            "description": "Keyset activity page",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ActivityPage" } } }
           }
         },
         "x-permissions": [],
@@ -9010,7 +9490,8 @@
         ],
         "responses": {
           "200": {
-            "description": "Keyset activity page"
+            "description": "Keyset activity page",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ActivityPage" } } }
           }
         },
         "x-permissions": [],
@@ -10751,7 +11232,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TypeList"
+                  "$ref": "#/components/schemas/TaskTypeList"
                 }
               }
             }
@@ -10798,7 +11279,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Type"
+                  "$ref": "#/components/schemas/TaskType"
                 }
               }
             }
@@ -10890,7 +11371,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Type"
+                  "$ref": "#/components/schemas/TaskType"
                 }
               }
             }
@@ -10962,6 +11443,400 @@
         "x-forward-permissions": true
       }
     },
+    "/task-types/{id}/fields": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "resource.taskTypes.addField",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddField"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created: the type with its new schemaVersion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskType"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid field definition",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "TYPE_NOT_FOUND",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONCURRENT_UPDATE or FIELD_KEY_TAKEN",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [
+          "types:manage"
+        ],
+        "x-forward-permissions": true
+      }
+    },
+    "/task-types/{id}/fields/reorder": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "resource.taskTypes.reorderFields",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderFields"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskType"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "TYPE_NOT_FOUND",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONCURRENT_UPDATE",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [
+          "types:manage"
+        ],
+        "x-forward-permissions": true
+      }
+    },
+    "/task-types/{id}/fields/{key}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "key",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,39}$"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "resource.taskTypes.updateField",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateField"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskType"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid field definition",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "TYPE_NOT_FOUND or FIELD_NOT_FOUND",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONCURRENT_UPDATE",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [
+          "types:manage"
+        ],
+        "x-forward-permissions": true
+      }
+    },
+    "/task-types/{id}/schemas/{version}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "version",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      ],
+      "get": {
+        "operationId": "resource.taskTypes.getSchema",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskSchema"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SCHEMA_NOT_FOUND",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [],
+        "x-forward-permissions": true
+      }
+    },
     "/task-types/{id}/activate": {
       "parameters": [
         {
@@ -10992,7 +11867,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Type"
+                  "$ref": "#/components/schemas/TaskType"
                 }
               }
             }
@@ -11094,7 +11969,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Type"
+                  "$ref": "#/components/schemas/TaskType"
                 }
               }
             }
