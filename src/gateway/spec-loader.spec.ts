@@ -22,6 +22,7 @@ describe('resource list response schemas', () => {
     memberCount: 2, taskCounts: { todo: 1, in_progress: 2, in_review: 1, done: 3 },
     lastActivityAt: date, createdAt: date, myRole: 'manager',
     budgetMinutes: 480, consumedMinutes: 60, reservedMinutes: 30,
+    type: null,
   };
   const task = {
     id: 'b8046843-8897-4b96-a71d-a71308d603bf', projectId: project.id,
@@ -29,6 +30,10 @@ describe('resource list response schemas', () => {
     title: 'Review task', status: 'in_review', priority: 'medium', dueDate: null,
     assigneeId: 'user-1', assigneeName: 'User',
     approval: { pending: true, approverIds: ['manager-1'] }, updatedAt: date, createdAt: date,
+    type: {
+      id: 'c8046843-8897-4b96-a71d-a71308d603bf', code: 'BUG', name: 'Bug',
+      color: 'err', icon: 'alert', active: false,
+    },
   };
 
   beforeAll(async () => {
@@ -88,6 +93,7 @@ describe('resource review response schemas', () => {
     createdAt: reviewedAt,
     updatedAt: reviewedAt,
     version: 1,
+    type: null,
   };
   beforeAll(async () => {
     const spec = await SwaggerParser.dereference(
@@ -585,6 +591,17 @@ describe('identity contract', () => {
       ['resource.timesheets.entries.add', 'post', '/timesheets/{timesheetId}/entries', [], 201],
       ['resource.timesheets.entries.update', 'patch', '/timesheets/{timesheetId}/entries/{entryId}', [], 200],
       ['resource.timesheets.entries.delete', 'delete', '/timesheets/{timesheetId}/entries/{entryId}', [], 200],
+      // Type catalogs
+      ['resource.projectTypes.list', 'get', '/project-types', [], 200],
+      ['resource.projectTypes.create', 'post', '/project-types', ['types:manage'], 201],
+      ['resource.projectTypes.update', 'patch', '/project-types/{id}', ['types:manage'], 200],
+      ['resource.projectTypes.activate', 'post', '/project-types/{id}/activate', ['types:manage'], 200],
+      ['resource.projectTypes.deactivate', 'post', '/project-types/{id}/deactivate', ['types:manage'], 200],
+      ['resource.taskTypes.list', 'get', '/task-types', [], 200],
+      ['resource.taskTypes.create', 'post', '/task-types', ['types:manage'], 201],
+      ['resource.taskTypes.update', 'patch', '/task-types/{id}', ['types:manage'], 200],
+      ['resource.taskTypes.activate', 'post', '/task-types/{id}/activate', ['types:manage'], 200],
+      ['resource.taskTypes.deactivate', 'post', '/task-types/{id}/deactivate', ['types:manage'], 200],
     ];
 
     const resourceRoutes = routes.filter((r) =>
@@ -896,7 +913,10 @@ describe('budget and timesheet request schemas', () => {
     ) as OpenAPIV3.Document;
     return spec.components!.schemas![name];
   };
-  const project = { key: 'ABC', name: 'Alpha', managerId: 'u1' };
+  const project = {
+    key: 'ABC', name: 'Alpha', managerId: 'u1',
+    typeId: 'c8046843-8897-4b96-a71d-a71308d603bf',
+  };
   const entry = { projectId: 'p1', taskId: 't1', workDate: '2026-12-07', durationMinutes: 30 };
 
   beforeAll(async () => {
@@ -1075,7 +1095,8 @@ describe('project timesheet response schemas and contracts', () => {
     project: { id: projectId, key: 'RM', name: 'Resource management', status: 'submitted',
       managerId: 'pm-1', memberCount: 2, createdBy: 'pm-1', createdAt: now, updatedAt: now,
       version: 2, myRole: null, budgetMinutes: 480, consumedMinutes: 60, reservedMinutes: 0,
-      reviewRound: 1, submittedBy: 'pm-1', submittedAt: now, currentApprovalRequestId: timesheetId },
+      reviewRound: 1, submittedBy: 'pm-1', submittedAt: now, currentApprovalRequestId: timesheetId,
+      type: null },
     reviewRound: 1,
     entries: { items: [{ ...baseEntry, version: 2, weekStart: '2026-12-07' }], pageInfo },
     totals: { totalMinutes: 90, byMember: [{ userId: 'member-1', durationMinutes: 90 }],
@@ -1381,5 +1402,56 @@ describe('dashboard routes and response schemas', () => {
     expect((await post('DashboardProjectDetailResponse', { ...warnCard, budget: { ...warnCard.budget, level: 'bad' }, asOf })).statusCode).toBe(400);
     expect((await post('DashboardCompanyResponse', { budgetAlerts: [{ projectId: 'p-1', projectName: 'A', usageRatio: 0.5, level: 'ok' }], asOf })).statusCode).toBe(400);
     expect((await post('DashboardAdminResponse', { users: { active: 1 }, asOf })).statusCode).toBe(400);
+  });
+});
+
+it('requires typeId to create, filters lists by it and describes the type widgets', async () => {
+  const spec = await SwaggerParser.dereference(
+    path.resolve(__dirname, '../../specs/identity/openapi.yml'),
+  ) as OpenAPIV3.Document;
+  const schemas = spec.components!.schemas as Record<string, OpenAPIV3.SchemaObject>;
+  for (const name of ['CreateProject', 'CreateTask'])
+    expect(schemas[name].required).toContain('typeId');
+  for (const name of ['UpdateProject', 'UpdateTask']) {
+    expect(schemas[name].properties).toHaveProperty('typeId');
+    expect(schemas[name].required ?? []).not.toContain('typeId');
+  }
+  for (const name of ['Project', 'ProjectListItem', 'Task', 'TaskListItem'])
+    expect(schemas[name].required).toContain('type');
+  for (const route of ['/projects', '/projects/{projectId}/tasks', '/me/tasks'])
+    expect(spec.paths[route]!.get!.parameters).toContainEqual(
+      expect.objectContaining({ name: 'typeId', in: 'query' }),
+    );
+  expect(Object.keys(schemas.DashboardCompanyResponse.properties!)).toEqual(
+    expect.arrayContaining(['projectsByType', 'tasksByType']),
+  );
+});
+
+describe('type request descriptions', () => {
+  const adapter = new FastifyAdapter({
+    ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
+  });
+  const app = adapter.getInstance();
+  const bodies = {
+    CreateType: { code: 'BUG', name: 'Bug', color: 'err', icon: 'alert' },
+    UpdateType: { version: 1 },
+  };
+
+  beforeAll(async () => {
+    const spec = await SwaggerParser.dereference(
+      path.resolve(__dirname, '../../specs/identity/openapi.yml'),
+    ) as OpenAPIV3.Document;
+    for (const name of Object.keys(bodies))
+      app.post(`/${name}`, { schema: { body: spec.components!.schemas![name] } }, async (request) => request.body);
+    await app.ready();
+  });
+  afterAll(async () => adapter.close());
+
+  it.each(Object.entries(bodies))('%s takes null or up to 500 characters', async (name, body) => {
+    for (const [description, status] of [[null, 200], ['', 200], ['x'.repeat(500), 200], ['x'.repeat(501), 400]] as const) {
+      const response = await app.inject({ method: 'POST', url: `/${name}`, payload: { ...body, description } });
+      expect(response.statusCode).toBe(status);
+      if (status === 200) expect(response.json().description).toBe(description);
+    }
   });
 });
