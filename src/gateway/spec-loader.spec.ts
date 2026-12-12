@@ -10,6 +10,33 @@ const FIXTURES = path.resolve(__dirname, '../../test/fixtures/specs');
 const fixture = (project: string) =>
   path.join(FIXTURES, project, 'openapi.yml');
 
+it('registers all DLQ routes with admin-only permission in both specs', async () => {
+  const expected = [
+    'dlq.summary', 'dlq.messages.list', 'dlq.messages.get',
+    'dlq.messages.redrive', 'dlq.messages.discard', 'dlq.jobs.redrive', 'dlq.jobs.get',
+  ];
+  for (const project of ['dlq', 'identity']) {
+    const spec = await loadSpec(path.resolve(__dirname, `../../specs/${project}/openapi.yml`));
+    const routes = spec.routes.filter((route) => expected.includes(route.operationId));
+    expect(routes.map((route) => route.operationId).sort()).toEqual([...expected].sort());
+    for (const route of routes) {
+      expect(route.permissions).toEqual(['dlq:manage']);
+      expect(route.requiresAuth).not.toBe(false);
+    }
+  }
+});
+
+it('describes automatic redrive state in the DLQ API', async () => {
+  const api = await SwaggerParser.dereference(path.resolve(__dirname, '../../specs/dlq/openapi.yml')) as OpenAPIV3.Document;
+  const schemas = api.components!.schemas as Record<string, OpenAPIV3.SchemaObject>;
+  expect(schemas.Summary.properties?.exhausted).toEqual({ type: 'integer', minimum: 0 });
+  expect(schemas.Message.properties?.autoRedriveCount).toEqual({ type: 'integer', minimum: 0 });
+  expect(schemas.Message.properties?.nextAutoRedriveAt).toEqual({ type: 'string', format: 'date-time', nullable: true });
+  expect((schemas.Message.properties!.status as OpenAPIV3.SchemaObject).enum).toContain('exhausted');
+  const parameters = api.paths['/admin/dlq/messages']!.get!.parameters as OpenAPIV3.ParameterObject[];
+  expect((parameters.find((parameter) => parameter.name === 'status')!.schema as OpenAPIV3.SchemaObject).enum).toContain('exhausted');
+});
+
 describe('resource list response schemas', () => {
   const adapter = new FastifyAdapter({
     ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },

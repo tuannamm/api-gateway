@@ -2559,15 +2559,46 @@
       "ActivityPage": {
         "type": "object",
         "properties": {
-          "items": { "type": "array", "items": {
-            "type": "object",
-            "properties": {
-              "detail": { "type": "object", "properties": {
-                "key": { "type": "string", "maxLength": 100 },
-                "params": { "type": "object", "maxProperties": 20, "additionalProperties": { "nullable": true, "oneOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }, { "type": "boolean" }] } }
-              }, "required": ["key", "params"] }
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "detail": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "params": {
+                      "type": "object",
+                      "maxProperties": 20,
+                      "additionalProperties": {
+                        "nullable": true,
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "params"
+                  ]
+                }
+              }
             }
-          } }
+          }
         }
       },
       "Notification": {
@@ -2598,8 +2629,18 @@
             "type": "object",
             "additionalProperties": {
               "type": "object",
-              "properties": { "title": { "type": "string" }, "body": { "type": "string" } },
-              "required": ["title", "body"]
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title",
+                "body"
+              ]
             }
           },
           "params": {
@@ -3177,208 +3218,564 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "limit": { "type": "integer", "minimum": 1, "maximum": 500 },
-          "hasNext": { "type": "boolean" },
-          "hasPrev": { "type": "boolean" },
-          "nextCursor": { "type": "string", "minLength": 1, "maxLength": 4096, "nullable": true },
-          "prevCursor": { "type": "string", "minLength": 1, "maxLength": 4096, "nullable": true }
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          },
+          "hasNext": {
+            "type": "boolean"
+          },
+          "hasPrev": {
+            "type": "boolean"
+          },
+          "nextCursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "nullable": true
+          },
+          "prevCursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "nullable": true
+          }
         },
-        "required": ["limit", "hasNext", "hasPrev", "nextCursor", "prevCursor"]
+        "required": [
+          "limit",
+          "hasNext",
+          "hasPrev",
+          "nextCursor",
+          "prevCursor"
+        ]
       },
       "DashboardTasksByStatus": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "todo": { "type": "integer", "minimum": 0 },
-          "in_progress": { "type": "integer", "minimum": 0 },
-          "in_review": { "type": "integer", "minimum": 0 },
-          "done": { "type": "integer", "minimum": 0 }
+          "todo": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "in_progress": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "in_review": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "done": {
+            "type": "integer",
+            "minimum": 0
+          }
         },
-        "required": ["todo", "in_progress", "in_review", "done"]
+        "required": [
+          "todo",
+          "in_progress",
+          "in_review",
+          "done"
+        ]
       },
       "DashboardWeekDay": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "date": { "type": "string", "format": "date" },
-          "minutes": { "type": "integer", "minimum": 0 }
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 0
+          }
         },
-        "required": ["date", "minutes"]
+        "required": [
+          "date",
+          "minutes"
+        ]
       },
       "DashboardRejectedTimesheet": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "timesheetId": { "type": "string", "minLength": 1 },
-          "projectId": { "type": "string", "minLength": 1 },
-          "projectName": { "type": "string" },
-          "weekStart": { "type": "string", "format": "date" }
+          "timesheetId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "projectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "weekStart": {
+            "type": "string",
+            "format": "date"
+          }
         },
-        "required": ["timesheetId", "projectId", "projectName", "weekStart"]
+        "required": [
+          "timesheetId",
+          "projectId",
+          "projectName",
+          "weekStart"
+        ]
       },
       "DashboardTrendPoint": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "weekStart": { "type": "string", "format": "date" },
-          "loggedMinutes": { "type": "integer", "minimum": 0 },
-          "approvedMinutes": { "type": "integer", "minimum": 0 }
+          "weekStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "loggedMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "approvedMinutes": {
+            "type": "integer",
+            "minimum": 0
+          }
         },
-        "required": ["weekStart", "loggedMinutes", "approvedMinutes"]
+        "required": [
+          "weekStart",
+          "loggedMinutes",
+          "approvedMinutes"
+        ]
       },
       "DashboardMeResponse": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "tasksByStatus": { "$ref": "#/components/schemas/DashboardTasksByStatus" },
-          "weekDays": { "type": "array", "items": { "$ref": "#/components/schemas/DashboardWeekDay" } },
-          "rejectedTimesheets": { "type": "array", "items": { "$ref": "#/components/schemas/DashboardRejectedTimesheet" } },
-          "trend": { "type": "array", "items": { "$ref": "#/components/schemas/DashboardTrendPoint" } },
-          "asOf": { "type": "string", "format": "date-time" }
+          "tasksByStatus": {
+            "$ref": "#/components/schemas/DashboardTasksByStatus"
+          },
+          "weekDays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardWeekDay"
+            }
+          },
+          "rejectedTimesheets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardRejectedTimesheet"
+            }
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardTrendPoint"
+            }
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          }
         },
-        "required": ["asOf"]
+        "required": [
+          "asOf"
+        ]
       },
       "DashboardProjectBudget": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "budgetMinutes": { "type": "integer", "minimum": 0, "nullable": true },
-          "consumedMinutes": { "type": "integer", "minimum": 0 },
-          "reservedMinutes": { "type": "integer", "minimum": 0 },
-          "remainingMinutes": { "type": "integer", "nullable": true },
-          "usageRatio": { "type": "number", "minimum": 0, "nullable": true },
-          "level": { "type": "string", "enum": ["none", "ok", "warn", "over"] }
+          "budgetMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "consumedMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reservedMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "remainingMinutes": {
+            "type": "integer",
+            "nullable": true
+          },
+          "usageRatio": {
+            "type": "number",
+            "minimum": 0,
+            "nullable": true
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "none",
+              "ok",
+              "warn",
+              "over"
+            ]
+          }
         },
-        "required": ["budgetMinutes", "consumedMinutes", "reservedMinutes", "remainingMinutes", "usageRatio", "level"]
+        "required": [
+          "budgetMinutes",
+          "consumedMinutes",
+          "reservedMinutes",
+          "remainingMinutes",
+          "usageRatio",
+          "level"
+        ]
       },
       "DashboardWeekNeedingAction": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "weekStart": { "type": "string", "format": "date" },
-          "status": { "type": "string", "enum": ["draft", "rejected"] }
+          "weekStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "rejected"
+            ]
+          }
         },
-        "required": ["weekStart", "status"]
+        "required": [
+          "weekStart",
+          "status"
+        ]
       },
       "DashboardProjectCard": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "projectId": { "type": "string", "minLength": 1 },
-          "projectName": { "type": "string" },
-          "key": { "type": "string", "minLength": 1 },
-          "status": { "type": "string", "enum": ["active", "submitted", "completed", "archived"] },
-          "taskCounts": { "$ref": "#/components/schemas/DashboardTasksByStatus" },
-          "budget": { "$ref": "#/components/schemas/DashboardProjectBudget" },
-          "weeksNeedingAction": { "type": "array", "items": { "$ref": "#/components/schemas/DashboardWeekNeedingAction" } },
-          "submitReady": { "type": "boolean" },
+          "projectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "submitted",
+              "completed",
+              "archived"
+            ]
+          },
+          "taskCounts": {
+            "$ref": "#/components/schemas/DashboardTasksByStatus"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/DashboardProjectBudget"
+          },
+          "weeksNeedingAction": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardWeekNeedingAction"
+            }
+          },
+          "submitReady": {
+            "type": "boolean"
+          },
           "readinessReasons": {
             "type": "array",
-            "items": { "type": "string", "enum": ["NO_TASKS", "TASK_NOT_DONE", "WEEK_NOT_APPROVED", "APPROVAL_PENDING"] }
+            "items": {
+              "type": "string",
+              "enum": [
+                "NO_TASKS",
+                "TASK_NOT_DONE",
+                "WEEK_NOT_APPROVED",
+                "APPROVAL_PENDING"
+              ]
+            }
           }
         },
-        "required": ["projectId", "projectName", "key", "status", "taskCounts", "budget", "weeksNeedingAction", "submitReady", "readinessReasons"]
+        "required": [
+          "projectId",
+          "projectName",
+          "key",
+          "status",
+          "taskCounts",
+          "budget",
+          "weeksNeedingAction",
+          "submitReady",
+          "readinessReasons"
+        ]
       },
       "DashboardProjectsPageResponse": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "items": { "type": "array", "items": { "$ref": "#/components/schemas/DashboardProjectCard" } },
-          "pageInfo": { "$ref": "#/components/schemas/DashboardPageInfo" },
-          "asOf": { "type": "string", "format": "date-time" }
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardProjectCard"
+            }
+          },
+          "pageInfo": {
+            "$ref": "#/components/schemas/DashboardPageInfo"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          }
         },
-        "required": ["asOf"]
+        "required": [
+          "asOf"
+        ]
       },
       "DashboardProjectDetailResponse": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "projectId": { "type": "string", "minLength": 1 },
-          "projectName": { "type": "string" },
-          "key": { "type": "string", "minLength": 1 },
-          "status": { "type": "string", "enum": ["active", "submitted", "completed", "archived"] },
-          "taskCounts": { "$ref": "#/components/schemas/DashboardTasksByStatus" },
-          "budget": { "$ref": "#/components/schemas/DashboardProjectBudget" },
-          "weeksNeedingAction": { "type": "array", "items": { "$ref": "#/components/schemas/DashboardWeekNeedingAction" } },
-          "submitReady": { "type": "boolean" },
+          "projectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "submitted",
+              "completed",
+              "archived"
+            ]
+          },
+          "taskCounts": {
+            "$ref": "#/components/schemas/DashboardTasksByStatus"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/DashboardProjectBudget"
+          },
+          "weeksNeedingAction": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardWeekNeedingAction"
+            }
+          },
+          "submitReady": {
+            "type": "boolean"
+          },
           "readinessReasons": {
             "type": "array",
-            "items": { "type": "string", "enum": ["NO_TASKS", "TASK_NOT_DONE", "WEEK_NOT_APPROVED", "APPROVAL_PENDING"] }
+            "items": {
+              "type": "string",
+              "enum": [
+                "NO_TASKS",
+                "TASK_NOT_DONE",
+                "WEEK_NOT_APPROVED",
+                "APPROVAL_PENDING"
+              ]
+            }
           },
-          "trend": { "type": "array", "items": { "$ref": "#/components/schemas/DashboardTrendPoint" } },
-          "asOf": { "type": "string", "format": "date-time" }
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardTrendPoint"
+            }
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          }
         },
-        "required": ["asOf"]
+        "required": [
+          "asOf"
+        ]
       },
       "DashboardPendingApprovalTypeCount": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "type": { "type": "string", "minLength": 1 },
-          "count": { "type": "integer", "minimum": 0 }
+          "type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          }
         },
-        "required": ["type", "count"]
+        "required": [
+          "type",
+          "count"
+        ]
       },
       "DashboardPendingApprovalAgeCount": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "bucket": { "type": "string", "enum": ["lt1d", "1to3d", "3to7d", "gt7d"] },
-          "count": { "type": "integer", "minimum": 0 }
+          "bucket": {
+            "type": "string",
+            "enum": [
+              "lt1d",
+              "1to3d",
+              "3to7d",
+              "gt7d"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          }
         },
-        "required": ["bucket", "count"]
+        "required": [
+          "bucket",
+          "count"
+        ]
       },
       "DashboardPendingApprovals": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "byType": { "type": "array", "items": { "$ref": "#/components/schemas/DashboardPendingApprovalTypeCount" } },
-          "byAge": { "type": "array", "items": { "$ref": "#/components/schemas/DashboardPendingApprovalAgeCount" } },
-          "total": { "type": "integer", "minimum": 0 }
+          "byType": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardPendingApprovalTypeCount"
+            }
+          },
+          "byAge": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardPendingApprovalAgeCount"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
         },
-        "required": ["byType", "byAge", "total"]
+        "required": [
+          "byType",
+          "byAge",
+          "total"
+        ]
       },
       "DashboardBudgetAlert": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "projectId": { "type": "string", "minLength": 1 },
-          "projectName": { "type": "string" },
-          "usageRatio": { "type": "number", "minimum": 0 },
-          "level": { "type": "string", "enum": ["warn", "over"] }
+          "projectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "usageRatio": {
+            "type": "number",
+            "minimum": 0
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "warn",
+              "over"
+            ]
+          }
         },
-        "required": ["projectId", "projectName", "usageRatio", "level"]
+        "required": [
+          "projectId",
+          "projectName",
+          "usageRatio",
+          "level"
+        ]
       },
       "DashboardAwaitingReviewProject": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "projectId": { "type": "string", "minLength": 1 },
-          "projectName": { "type": "string" },
-          "submittedAt": { "type": "string", "format": "date-time", "nullable": true }
+          "projectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
         },
-        "required": ["projectId", "projectName", "submittedAt"]
+        "required": [
+          "projectId",
+          "projectName",
+          "submittedAt"
+        ]
       },
       "DashboardTopProject": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "projectId": { "type": "string", "minLength": 1 },
-          "projectName": { "type": "string" },
-          "minutes": { "type": "integer", "minimum": 0 }
+          "projectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 0
+          }
         },
-        "required": ["projectId", "projectName", "minutes"]
+        "required": [
+          "projectId",
+          "projectName",
+          "minutes"
+        ]
       },
       "DashboardCompanyResponse": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "pendingApprovals": { "$ref": "#/components/schemas/DashboardPendingApprovals" },
-          "budgetAlerts": { "type": "array", "items": { "$ref": "#/components/schemas/DashboardBudgetAlert" } },
-          "awaitingReview": { "type": "array", "items": { "$ref": "#/components/schemas/DashboardAwaitingReviewProject" } },
-          "trend": { "type": "array", "items": { "$ref": "#/components/schemas/DashboardTrendPoint" } },
-          "topProjects": { "type": "array", "items": { "$ref": "#/components/schemas/DashboardTopProject" } },
-          "asOf": { "type": "string", "format": "date-time" },
+          "pendingApprovals": {
+            "$ref": "#/components/schemas/DashboardPendingApprovals"
+          },
+          "budgetAlerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardBudgetAlert"
+            }
+          },
+          "awaitingReview": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardAwaitingReviewProject"
+            }
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardTrendPoint"
+            }
+          },
+          "topProjects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardTopProject"
+            }
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
           "projectsByType": {
             "type": "array",
             "items": {
@@ -3392,35 +3789,67 @@
             }
           }
         },
-        "required": ["asOf"]
+        "required": [
+          "asOf"
+        ]
       },
       "DashboardUserCounts": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "active": { "type": "integer", "minimum": 0 },
-          "disabled": { "type": "integer", "minimum": 0 }
+          "active": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "disabled": {
+            "type": "integer",
+            "minimum": 0
+          }
         },
-        "required": ["active", "disabled"]
+        "required": [
+          "active",
+          "disabled"
+        ]
       },
       "DashboardActivityDayCount": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "day": { "type": "string", "format": "date" },
-          "count": { "type": "integer", "minimum": 0 }
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          }
         },
-        "required": ["day", "count"]
+        "required": [
+          "day",
+          "count"
+        ]
       },
       "DashboardAdminResponse": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "users": { "$ref": "#/components/schemas/DashboardUserCounts" },
-          "activityByDay": { "type": "array", "items": { "$ref": "#/components/schemas/DashboardActivityDayCount" } },
-          "asOf": { "type": "string", "format": "date-time" }
+          "users": {
+            "$ref": "#/components/schemas/DashboardUserCounts"
+          },
+          "activityByDay": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardActivityDayCount"
+            }
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          }
         },
-        "required": ["asOf"]
+        "required": [
+          "asOf"
+        ]
       },
       "FieldOption": {
         "type": "object",
@@ -3512,10 +3941,22 @@
           "defaultValue": {
             "description": "string, number, boolean or array of strings, by field type; null when absent",
             "anyOf": [
-              { "type": "string", "nullable": true },
-              { "type": "number" },
-              { "type": "boolean" },
-              { "type": "array", "items": { "type": "string" } }
+              {
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
             ]
           },
           "helpText": {
@@ -3688,10 +4129,22 @@
           "defaultValue": {
             "description": "string, number, boolean or array of strings, by field type; null when absent",
             "anyOf": [
-              { "type": "string", "nullable": true },
-              { "type": "number" },
-              { "type": "boolean" },
-              { "type": "array", "items": { "type": "string" } }
+              {
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
             ]
           },
           "helpText": {
@@ -3741,10 +4194,22 @@
           "defaultValue": {
             "description": "string, number, boolean or array of strings, by field type; null when absent",
             "anyOf": [
-              { "type": "string", "nullable": true },
-              { "type": "number" },
-              { "type": "boolean" },
-              { "type": "array", "items": { "type": "string" } }
+              {
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
             ]
           },
           "helpText": {
@@ -9370,7 +9835,13 @@
         "responses": {
           "200": {
             "description": "Keyset activity page",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ActivityPage" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityPage"
+                }
+              }
+            }
           }
         },
         "x-permissions": [],
@@ -9491,7 +9962,13 @@
         "responses": {
           "200": {
             "description": "Keyset activity page",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ActivityPage" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityPage"
+                }
+              }
+            }
           }
         },
         "x-permissions": [],
@@ -10658,18 +11135,64 @@
             "in": "query",
             "required": false,
             "description": "Comma-separated subset of response widget keys to return.",
-            "schema": { "type": "string", "minLength": 1, "maxLength": 256 }
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Member dashboard",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DashboardMeResponse" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardMeResponse"
+                }
+              }
+            }
           },
-          "400": { "description": "Invalid input", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
-          "401": { "description": "Unauthenticated", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
-          "403": { "description": "Forbidden", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
-          "503": { "description": "Dependency unavailable", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } }
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -10683,31 +11206,86 @@
             "name": "cursor",
             "in": "query",
             "required": false,
-            "schema": { "type": "string", "minLength": 1, "maxLength": 4096 }
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
           },
           {
             "name": "limit",
             "in": "query",
             "required": false,
-            "schema": { "type": "integer", "minimum": 1, "maximum": 500, "default": 20 }
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 20
+            }
           },
           {
             "name": "widgets",
             "in": "query",
             "required": false,
             "description": "Comma-separated subset of response widget keys to return.",
-            "schema": { "type": "string", "minLength": 1, "maxLength": 256 }
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "PM projects dashboard page",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DashboardProjectsPageResponse" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardProjectsPageResponse"
+                }
+              }
+            }
           },
-          "400": { "description": "Invalid input", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
-          "401": { "description": "Unauthenticated", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
-          "403": { "description": "Forbidden", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
-          "503": { "description": "Dependency unavailable", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } }
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -10717,7 +11295,11 @@
           "name": "projectId",
           "in": "path",
           "required": true,
-          "schema": { "type": "string", "minLength": 1, "maxLength": 128 }
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
         }
       ],
       "get": {
@@ -10730,19 +11312,74 @@
             "in": "query",
             "required": false,
             "description": "Comma-separated subset of response widget keys to return.",
-            "schema": { "type": "string", "minLength": 1, "maxLength": 256 }
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Single project dashboard",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DashboardProjectDetailResponse" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardProjectDetailResponse"
+                }
+              }
+            }
           },
-          "400": { "description": "Invalid input", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
-          "401": { "description": "Unauthenticated", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
-          "403": { "description": "Forbidden", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
-          "404": { "description": "Not found (PROJECT_NOT_FOUND)", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
-          "503": { "description": "Dependency unavailable", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } }
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (PROJECT_NOT_FOUND)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -10758,25 +11395,73 @@
             "in": "query",
             "required": false,
             "description": "Comma-separated subset of response widget keys to return.",
-            "schema": { "type": "string", "minLength": 1, "maxLength": 256 }
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Company dashboard",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DashboardCompanyResponse" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardCompanyResponse"
+                }
+              }
+            }
           },
-          "400": { "description": "Invalid input", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
-          "401": { "description": "Unauthenticated", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
-          "403": { "description": "Forbidden (FORBIDDEN)", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
-          "503": { "description": "Dependency unavailable", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } }
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (FORBIDDEN)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
         }
       }
     },
     "/dashboard/admin": {
       "get": {
         "operationId": "dashboard.admin",
-        "x-required-permissions": ["users:read"],
+        "x-required-permissions": [
+          "users:read"
+        ],
         "x-forward-permissions": true,
         "parameters": [
           {
@@ -10784,18 +11469,64 @@
             "in": "query",
             "required": false,
             "description": "Comma-separated subset of response widget keys to return.",
-            "schema": { "type": "string", "minLength": 1, "maxLength": 256 }
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Admin dashboard",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DashboardAdminResponse" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardAdminResponse"
+                }
+              }
+            }
           },
-          "400": { "description": "Invalid input", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
-          "401": { "description": "Unauthenticated", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
-          "403": { "description": "Forbidden", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
-          "503": { "description": "Dependency unavailable", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } }
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -12040,6 +12771,27 @@
         ],
         "x-forward-permissions": true
       }
+    },
+    "/admin/dlq/summary": {
+      "$ref": "../dlq/openapi.yml#/paths/~1admin~1dlq~1summary"
+    },
+    "/admin/dlq/messages": {
+      "$ref": "../dlq/openapi.yml#/paths/~1admin~1dlq~1messages"
+    },
+    "/admin/dlq/messages/{id}": {
+      "$ref": "../dlq/openapi.yml#/paths/~1admin~1dlq~1messages~1{id}"
+    },
+    "/admin/dlq/messages/redrive": {
+      "$ref": "../dlq/openapi.yml#/paths/~1admin~1dlq~1messages~1redrive"
+    },
+    "/admin/dlq/messages/discard": {
+      "$ref": "../dlq/openapi.yml#/paths/~1admin~1dlq~1messages~1discard"
+    },
+    "/admin/dlq/jobs/redrive": {
+      "$ref": "../dlq/openapi.yml#/paths/~1admin~1dlq~1jobs~1redrive"
+    },
+    "/admin/dlq/jobs/{jobId}": {
+      "$ref": "../dlq/openapi.yml#/paths/~1admin~1dlq~1jobs~1{jobId}"
     }
   }
 }
