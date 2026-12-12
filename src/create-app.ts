@@ -4,6 +4,7 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { GatewayError, PROBLEM_CONTENT_TYPE, REQUEST_ID_HEADER, resolveRequestId, toProblem, type Gateway } from './gateway';
 import { GatewayModule } from './gateway.module';
 import { ProblemExceptionFilter } from './problem.filter';
+import { startRabbitMQ } from '@lib-infrastructure/rabbitmq';
 
 /**
  * Dựng NestJS app (Fastify) quanh một Gateway đã dựng xong.
@@ -26,5 +27,6 @@ export async function createGatewayApp(gateway: Gateway): Promise<NestFastifyApp
   });
   app.useGlobalFilters(new ProblemExceptionFilter());
   app.enableShutdownHooks();
+  if (gateway.authorizationCache) await startRabbitMQ(app);
   return app;
 }

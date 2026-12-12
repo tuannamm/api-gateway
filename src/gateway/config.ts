@@ -24,7 +24,7 @@ export interface GatewayConfig {
   /** Origin được phép gọi từ trình duyệt (CORS). Rỗng = tắt. */
   corsOrigins: string[];
   /** Cache permission của user (xem CachingPermissionResolver). */
-  authz: { cacheTtlMs: number; cacheMaxEntries: number };
+  authz: { cacheTtlMs: number; cacheMaxEntries: number; redisTimeoutMs?: number };
   /** Rate limit fixed window theo IP. Không đặt = tắt. */
   rateLimit?: { max: number; windowMs: number };
   port: number;
@@ -45,7 +45,7 @@ const DEFAULT_BODY_LIMIT = 1024 * 1024; // 1 MB
 const DEFAULT_FAILOVER_MAX_ATTEMPTS = 3;
 const DEFAULT_PORT = 3000;
 const DEFAULT_RATE_LIMIT_WINDOW_MS = 60_000;
-const DEFAULT_AUTHZ_CACHE_TTL_MS = 30_000;
+const DEFAULT_AUTHZ_CACHE_TTL_MS = 300_000;
 const DEFAULT_AUTHZ_CACHE_MAX_ENTRIES = 10_000;
 
 /** Chỉ chữ thường, số, `_`, `-`. Không có `/`, `.` nên không thể viết `../`. */
@@ -110,7 +110,8 @@ export function loadConfig(
     failoverMaxAttempts: positiveInt(env, 'GATEWAY_FAILOVER_MAX_ATTEMPTS', DEFAULT_FAILOVER_MAX_ATTEMPTS, 10),
     corsOrigins: loadCorsOrigins(env),
     authz: {
-      cacheTtlMs: positiveInt(env, 'AUTHZ_CACHE_TTL_MS', DEFAULT_AUTHZ_CACHE_TTL_MS, 3_600_000),
+      cacheTtlMs: positiveInt(env, 'AUTHZ_CACHE_TTL_SECONDS', DEFAULT_AUTHZ_CACHE_TTL_MS / 1000, 300) * 1000,
+      redisTimeoutMs: positiveInt(env, 'AUTHZ_CACHE_REDIS_TIMEOUT_MS', 100),
       cacheMaxEntries: positiveInt(env, 'AUTHZ_CACHE_MAX_ENTRIES', DEFAULT_AUTHZ_CACHE_MAX_ENTRIES, 1_000_000),
     },
     rateLimit: loadRateLimitConfig(env),

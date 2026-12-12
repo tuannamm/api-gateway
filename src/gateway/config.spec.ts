@@ -12,6 +12,21 @@ function env(overrides: Record<string, string | undefined>): NodeJS.ProcessEnv {
 }
 
 describe('loadConfig', () => {
+  it('defaults authorization TTL to 300 seconds and validates AUTHZ_CACHE_TTL_SECONDS', () => {
+    expect(loadConfig(env({ GATEWAY_PROJECT: 'demo' })).authz.cacheTtlMs).toBe(300_000);
+    expect(loadConfig(env({ GATEWAY_PROJECT: 'demo', AUTHZ_CACHE_TTL_SECONDS: '17' })).authz.cacheTtlMs).toBe(17_000);
+    for (const value of ['0', '-1', '1.5', 'wrong', '301', '3600']) {
+      expect(() => loadConfig(env({ GATEWAY_PROJECT: 'demo', AUTHZ_CACHE_TTL_SECONDS: value }))).toThrow('AUTHZ_CACHE_TTL_SECONDS');
+    }
+  });
+
+  it('defaults Redis command deadlines to 100 ms and validates AUTHZ_CACHE_REDIS_TIMEOUT_MS', () => {
+    expect(loadConfig(env({ GATEWAY_PROJECT: 'demo' })).authz.redisTimeoutMs).toBe(100);
+    expect(loadConfig(env({ GATEWAY_PROJECT: 'demo', AUTHZ_CACHE_REDIS_TIMEOUT_MS: '25' })).authz.redisTimeoutMs).toBe(25);
+    for (const value of ['0', '-1', '1.5', 'wrong']) {
+      expect(() => loadConfig(env({ GATEWAY_PROJECT: 'demo', AUTHZ_CACHE_REDIS_TIMEOUT_MS: value }))).toThrow('AUTHZ_CACHE_REDIS_TIMEOUT_MS');
+    }
+  });
   it('resolves the spec path of the selected project', () => {
     const config = loadConfig(env({ GATEWAY_PROJECT: 'demo' }));
 

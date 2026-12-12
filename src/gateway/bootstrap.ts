@@ -1,5 +1,6 @@
 import { JwtAuthenticator } from './auth/jwt-authenticator';
-import { CachingPermissionResolver, RpcPermissionResolver } from './auth/permission-resolver';
+import { RpcPermissionResolver } from './auth/permission-resolver';
+import { createAuthorizationRedis, RedisPermissionResolver } from '../authorization-cache';
 import { ConfigError } from './errors';
 import type { GatewayConfig } from './config';
 import { RegistryDiscovery } from './discovery/registry-discovery';
@@ -24,6 +25,8 @@ export interface Gateway {
   discovery: ServiceDiscovery;
   /** Pattern có trong spec nhưng lúc khởi động chưa có instance nào xử lý (sẽ trả 503). */
   unservedPatterns: string[];
+  authorizationCache?: RedisPermissionResolver;
+  closeAuthorizationCache?: () => void;
 }
 
 export async function buildGateway(config: GatewayConfig, logger?: GatewayLogger): Promise<Gateway> {
@@ -55,18 +58,22 @@ export async function buildGateway(config: GatewayConfig, logger?: GatewayLogger
   const needsPermissions = spec.routes.some(
     (r) => (r.permissions?.length ?? 0) > 0 || r.forwardPermissions === true,
   );
-  const permissionResolver = needsPermissions
-    ? new CachingPermissionResolver(
-        new RpcPermissionResolver({
-          discovery,
-          transport,
-          balancer,
-          timeoutMs: config.rpcTimeoutMs,
-          maxAttempts: config.failoverMaxAttempts,
-        }),
-        { ttlMs: config.authz.cacheTtlMs, maxEntries: config.authz.cacheMaxEntries },
-      )
+  const rpcResolver = needsPermissions
+    ? new RpcPermissionResolver({
+        discovery,
+        transport,
+        balancer,
+        timeoutMs: config.rpcTimeoutMs,
+        maxAttempts: config.failoverMaxAttempts,
+        onRpc: () => logger?.log?.('Authorization RPC: authorization.access.resolve'),
+      })
     : undefined;
+  const redis = rpcResolver && process.env.REDIS_URI ? createAuthorizationRedis(process.env.REDIS_URI) : undefined;
+  const authorizationCache = redis && rpcResolver
+    ? new RedisPermissionResolver(rpcResolver, redis, config.authz.cacheTtlMs / 1000, config.rpcTimeoutMs, config.authz.redisTimeoutMs)
+    : undefined;
+  if (rpcResolver && !redis) logger?.warn('REDIS_URI is unset; authorization requests use RPC without caching');
+  const permissionResolver = authorizationCache ?? rpcResolver;
 
   const handler = new GatewayHandler({
     authenticator: config.auth ? new JwtAuthenticator(config.auth.issuer, config.auth.audience, config.auth.jwksUrl) : undefined,
@@ -81,5 +88,8 @@ export async function buildGateway(config: GatewayConfig, logger?: GatewayLogger
     logger,
   });
 
-  return { config, spec, handler, transport, discovery, unservedPatterns: unserved(served) };
+  return {
+    config, spec, handler, transport, discovery, unservedPatterns: unserved(served), authorizationCache,
+    closeAuthorizationCache: redis ? () => { if (redis.isOpen) redis.destroy(); } : undefined,
+  };
 }

@@ -22,6 +22,7 @@ export interface RpcPermissionResolverOptions {
   /** Số instance tối đa được thử. Đọc quyền là thao tác chỉ đọc nên thử lại sang instance khác là an toàn. */
   maxAttempts: number;
   pattern?: string;
+  onRpc?: () => void;
 }
 
 /** Hỏi service phân quyền (w-authorization) qua cùng discovery + transport với request thường. */
@@ -29,6 +30,10 @@ export class RpcPermissionResolver implements PermissionResolver {
   constructor(private readonly options: RpcPermissionResolverOptions) {}
 
   async permissionsOf(userId: string, requestId: string): Promise<ReadonlySet<string>> {
+    return parsePermissions(await this.resolveAccess(userId, requestId));
+  }
+
+  async resolveAccess(userId: string, requestId: string): Promise<unknown> {
     const { discovery, transport, balancer, timeoutMs, maxAttempts } = this.options;
     const pattern = this.options.pattern ?? AUTHZ_PATTERN;
     const instances = await discovery.resolve(pattern);
@@ -42,7 +47,10 @@ export class RpcPermissionResolver implements PermissionResolver {
     const candidates: Instance[] = balancer.order(pattern, instances).slice(0, maxAttempts);
     for (const instance of candidates) {
       try {
-        return parsePermissions(await transport.send(instance, pattern, data, timeoutMs));
+        this.options.onRpc?.();
+        const result = await transport.send(instance, pattern, data, timeoutMs);
+        parsePermissions(result);
+        return result;
       } catch (error) {
         lastError = error;
       }

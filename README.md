@@ -35,15 +35,22 @@ cd apps/api-gateway && npm run start:dev
 | `KEYCLOAK_ISSUER` | Khi có route bảo vệ | - | Issuer trong access token JWT |
 | `KEYCLOAK_AUDIENCE` | Khi có route bảo vệ | - | Audience kỳ vọng của access token |
 | `KEYCLOAK_JWKS_URL` | Không | `<KEYCLOAK_ISSUER>/protocol/openid-connect/certs` | Địa chỉ lấy khoá công khai, dùng khi gateway gọi Keycloak qua địa chỉ khác với issuer (vd. Docker) |
-| `AUTHZ_CACHE_TTL_MS` | Không | `30000` | TTL cache permission của user |
-| `AUTHZ_CACHE_MAX_ENTRIES` | Không | `10000` | Số entry tối đa của cache permission |
+| `AUTHZ_CACHE_TTL_SECONDS` | Không | `300` | TTL cache quyết định phân quyền trong Redis, tối đa 300 giây |
+| `AUTHZ_CACHE_REDIS_TIMEOUT_MS` | Không | `100` | Deadline cho mỗi lệnh Redis, gồm cả lệnh đã gửi |
+| `REDIS_URI` | Khi dùng cache | — | Redis dùng chung giữa các gateway; bỏ trống thì gọi RPC |
+| `RABBITMQ_URI` | Khi dùng cache | — | Broker nhận event xoá cache |
+| `RABBITMQ_QUEUE` | Không | `api-gateway.authz` | Queue invalidation dùng chung giữa các gateway |
+
+Cache giữ nguyên phản hồi RPC thành công theo user, cùng epoch ngẫu nhiên, generation toàn cục và token ngẫu nhiên của user. Event user roles/status/created thay token và xoá cache user; roles/catalog tăng generation. Mất epoch hoặc generation tạo epoch mới và bỏ qua ghi cache cho RPC hiện tại. Token user hết hạn sau TTL cache cộng hai lần GATEWAY_RPC_TIMEOUT_MS; toàn bộ lookup RPC cũng bị giới hạn bởi timeout này. Redis lỗi hoặc quá deadline chuyển sang RPC và ghi warning; kết quả RPC đến sau timeout không được ghi cache. TTL được tính từ thời gian Redis trước RPC: lệnh ghi dùng PEXPIREAT cho mốc snapshot + TTL, và từ chối ghi nếu mốc này đã qua, kể cả khi lệnh đã gửi bị thực thi trễ. Log `Authorization RPC: authorization.access.resolve` xuất hiện một lần cho mỗi lần gửi RPC (bao gồm retry), không xuất hiện khi cache hit.
+
+Redis trong compose và deployment phải dùng `maxmemory-policy noeviction` hoặc `volatile-*`, để các key epoch/generation không có TTL không bị evict. Token user có TTL: nếu token bị evict, lần đọc kế tiếp tạo token ngẫu nhiên mới và không dùng entry/token cũ. Mọi gateway dùng chung queue invalidation phải dùng cùng Redis.
 
 ## Phân quyền và `x-forward-permissions`
 
 Gateway mặc định yêu cầu bearer JWT trên mỗi route; chỉ `security: []` mới công khai. Gateway kiểm tra chữ ký RS256/JWKS, issuer, audience, thời hạn và loại access token, KHÔNG đọc role/permission từ JWT.
 
 - `x-required-permissions` (bắt buộc trên mọi route cần đăng nhập): danh sách permission `resource:action` theo ngữ nghĩa AND; dùng `[]` khi chỉ cần đăng nhập.
-- `x-forward-permissions` (boolean, mặc định `false`): khi bật `true` trên một route cần đăng nhập (áp dụng cho toàn bộ `resource.*`), gateway luôn tra tập permission của caller từ `w-authorization` (dùng chung `CachingPermissionResolver`, fail-closed 503 nếu lỗi) ngay cả khi `x-required-permissions` là `[]`, rồi gắn danh sách đã sắp xếp vào `GatewayData.user.permissions`. Route không bật cờ (như `identity.*`, `authorization.*`, gồm cả `GET /directory/users`) không mang trường `user.permissions`.
+- `x-forward-permissions` (boolean, mặc định `false`): khi bật `true` trên một route cần đăng nhập (áp dụng cho toàn bộ `resource.*`), gateway luôn tra tập permission của caller từ `w-authorization` (dùng chung `RedisPermissionResolver`, fail-closed 503 nếu lỗi) ngay cả khi `x-required-permissions` là `[]`, rồi gắn danh sách đã sắp xếp vào `GatewayData.user.permissions`. Route không bật cờ (như `identity.*`, `authorization.*`, gồm cả `GET /directory/users`) không mang trường `user.permissions`.
 - Hợp đồng payload phẳng dùng chung nằm tại `@lib-infrastructure/gateway-rpc`.
 
 ## Hợp đồng `specs/identity/openapi.yml`
