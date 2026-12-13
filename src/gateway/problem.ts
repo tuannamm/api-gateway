@@ -1,4 +1,5 @@
 import { STATUS_CODES } from 'node:http';
+import type { GatewayRpcError } from '@lib-infrastructure/gateway-rpc';
 
 /**
  * Lỗi mà gateway sẽ trả cho client. Mọi nhánh lỗi trong data plane đều quy về class này,
@@ -47,5 +48,27 @@ export function toProblem(error: GatewayError, requestId: string, instance: stri
     code: error.code,
     requestId,
     ...(error.details !== undefined && { details: error.details }),
+  };
+}
+
+/** Kiểm tra payload lỗi có đúng hợp đồng GatewayRpcError không. */
+export function asRemoteError(payload: unknown): GatewayRpcError | undefined {
+  if (typeof payload !== 'object' || payload === null) return undefined;
+  const p = payload as Record<string, unknown>;
+  const { statusCode, code, message, details } = p;
+  if (typeof statusCode !== 'number' || !Number.isInteger(statusCode) || statusCode < 400 || statusCode > 599) {
+    return undefined;
+  }
+  if (typeof code !== 'string' || code.trim().length === 0) {
+    return undefined;
+  }
+  if (typeof message !== 'string') {
+    return undefined;
+  }
+  return {
+    statusCode,
+    code,
+    message,
+    ...(details !== undefined && { details }),
   };
 }

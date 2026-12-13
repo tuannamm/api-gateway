@@ -1,16 +1,16 @@
+import { CircuitRegistry, defaults, retryAfterSeconds } from './circuit-breaker';
 import { RequestContext } from '@lib-infrastructure/core';
 import {
   buildGatewayData,
   GatewayInputError,
   type GatewayData,
-  type GatewayRpcError,
   type GatewayUser,
 } from '@lib-infrastructure/gateway-rpc';
 import type { Authenticator } from './auth/jwt-authenticator';
 import type { PermissionResolver } from './auth/permission-resolver';
 import type { Instance, ServiceDiscovery } from './discovery/types';
 import type { LoadBalancer } from './load-balancer';
-import { GatewayError, PROBLEM_CONTENT_TYPE, toProblem } from './problem';
+import { asRemoteError, GatewayError, PROBLEM_CONTENT_TYPE, toProblem } from './problem';
 import { REQUEST_ID_HEADER, resolveRequestId } from './request-id';
 import type { RouteTable } from './route-table';
 import type { RouteDefinition } from './types';
@@ -66,6 +66,9 @@ export interface GatewayHandlerOptions {
   discovery: ServiceDiscovery;
   transport: RpcTransport;
   balancer: LoadBalancer;
+  circuits?: CircuitRegistry;
+  circuitBreaker?: typeof defaults;
+  now?: () => number;
   rpcTimeoutMs: number;
   /** Số instance tối đa được thử cho một request (1 = tắt failover). */
   maxAttempts: number;
@@ -81,12 +84,22 @@ const CORS_MAX_AGE_SECONDS = '600';
 const silentLogger: GatewayLogger = { warn: () => undefined, error: () => undefined };
 
 export class GatewayHandler {
+  private readonly circuits: CircuitRegistry;
   private readonly logger: GatewayLogger;
   private readonly corsOrigins: ReadonlySet<string>;
 
   constructor(private readonly options: GatewayHandlerOptions) {
     this.logger = options.logger ?? silentLogger;
     this.corsOrigins = new Set(options.corsOrigins ?? []);
+    this.circuits = options.circuits ?? new CircuitRegistry({
+      config: options.circuitBreaker,
+      now: options.now,
+      log: (message) => this.logger.log?.(message),
+    });
+  }
+
+  retainInstances(ids: Set<string>): void {
+    this.circuits.retainInstances(ids);
   }
 
   private async authenticate(header: string | string[] | undefined) {
@@ -116,6 +129,7 @@ export class GatewayHandler {
     try {
       granted = await resolver.permissionsOf(user.sub, requestId);
     } catch (error) {
+      if (error instanceof GatewayError) throw error;
       this.logger.error(`[${requestId}] permission lookup failed: ${(error as Error)?.message ?? String(error)}`);
       throw new GatewayError(503, 'AUTHZ_UNAVAILABLE', 'Authorization is temporarily unavailable');
     }
@@ -277,27 +291,43 @@ export class GatewayHandler {
     requestId: string,
   ): Promise<unknown> {
     // Một gateway chỉ phục vụ một project nên khoá cân bằng tải chỉ cần là pattern.
-    const candidates = this.options.balancer.order(pattern, instances).slice(0, this.options.maxAttempts);
+    const candidates = this.options.balancer.order(pattern, instances);
+    let retryMs = Infinity;
+    let lastError: RpcConnectionError | undefined;
     const failed: string[] = [];
-
     for (const instance of candidates) {
+      const breaker = this.circuits.get(instance);
+      const finish = breaker.acquire();
+      if (!finish) {
+        retryMs = Math.min(retryMs, breaker.retryMs);
+        continue;
+      }
+
+      let healthy = false;
       try {
-        return await this.options.transport.send(instance, pattern, payload, this.options.rpcTimeoutMs);
+        if (lastError) this.logger.warn(`[${requestId}] ${lastError.message}; failing over to the next instance`);
+        const result = await this.options.transport.send(instance, pattern, payload, this.options.rpcTimeoutMs);
+        healthy = true;
+        return result;
       } catch (error) {
-        const safeToRetry = error instanceof RpcConnectionError && !error.delivered;
-        if (!safeToRetry) throw error;
+        const remote = error instanceof RpcRemoteError ? asRemoteError(error.payload) : undefined;
+        healthy = remote !== undefined && remote.statusCode < 500;
+        if (!(error instanceof RpcConnectionError) || error.delivered) throw error;
         failed.push(instance.id);
-        if (failed.length < candidates.length) {
-          this.logger.warn(`[${requestId}] ${error.message}; failing over to the next instance`);
-        } else {
-          // Hết lượt thử: ném lỗi cuối, toGatewayError sẽ dịch thành 502.
-          this.logger.warn(`[${requestId}] all ${failed.length} instance(s) unreachable: ${failed.join(', ')}`);
-          throw error;
-        }
+        lastError = error;
+        if (failed.length >= this.options.maxAttempts) break;
+      } finally {
+        finish(healthy);
       }
     }
-    // Không tới được đây: candidates luôn có ít nhất một phần tử (đã kiểm tra instances rỗng ở trên).
-    throw new GatewayError(500, 'INTERNAL_ERROR', 'No instance attempted');
+    if (lastError) {
+      this.logger.warn(`[${requestId}] all ${failed.length} instance(s) unreachable: ${failed.join(', ')}`);
+      throw lastError;
+    }
+    this.circuits.recordRejected(instances[0].service);
+    throw new GatewayError(503, 'SERVICE_UNAVAILABLE', 'All service instances are temporarily unavailable', {
+      'retry-after': retryAfterSeconds(retryMs),
+    });
   }
 
   /** Dịch MỌI lỗi về GatewayError. Đây là chỗ duy nhất quyết định mã HTTP của lỗi. */
@@ -334,28 +364,6 @@ export class GatewayHandler {
     this.logger.error(`[${requestId}] unexpected error: ${(error as Error)?.stack ?? String(error)}`);
     return new GatewayError(500, 'INTERNAL_ERROR', 'Unexpected gateway error');
   }
-}
-
-/** Kiểm tra payload lỗi có đúng hợp đồng GatewayRpcError không. */
-function asRemoteError(payload: unknown): GatewayRpcError | undefined {
-  if (typeof payload !== 'object' || payload === null) return undefined;
-  const p = payload as Record<string, unknown>;
-  const { statusCode, code, message, details } = p;
-  if (typeof statusCode !== 'number' || !Number.isInteger(statusCode) || statusCode < 400 || statusCode > 599) {
-    return undefined;
-  }
-  if (typeof code !== 'string' || code.trim().length === 0) {
-    return undefined;
-  }
-  if (typeof message !== 'string') {
-    return undefined;
-  }
-  return {
-    statusCode,
-    code,
-    message,
-    ...(details !== undefined && { details }),
-  };
 }
 
 function parseUrl(url: string): { pathname: string; query: Record<string, string | string[]> } {

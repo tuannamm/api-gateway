@@ -115,6 +115,10 @@ export class RegistryDiscovery implements ServiceDiscovery {
     return [...(this.table.get(pattern) ?? [])];
   }
 
+  instanceIds(): Set<string> {
+    return new Set([...this.table.values()].flat().map(instance => instance.id));
+  }
+
   /** Các pattern đang có instance. */
   patterns(): string[] {
     return [...this.table.keys()].sort();

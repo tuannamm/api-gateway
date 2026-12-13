@@ -1,6 +1,7 @@
 import { JwtAuthenticator } from './auth/jwt-authenticator';
 import { RpcPermissionResolver } from './auth/permission-resolver';
 import { createAuthorizationRedis, RedisPermissionResolver } from '../authorization-cache';
+import { CircuitRegistry } from './circuit-breaker';
 import { ConfigError } from './errors';
 import type { GatewayConfig } from './config';
 import { RegistryDiscovery } from './discovery/registry-discovery';
@@ -54,6 +55,12 @@ export async function buildGateway(config: GatewayConfig, logger?: GatewayLogger
   });
 
   const balancer = new RoundRobinBalancer();
+  const circuits = new CircuitRegistry({
+    config: config.circuitBreaker,
+    log: (message) => logger?.log?.(message),
+  });
+  discovery.onChange(() => circuits.retainInstances(discovery.instanceIds()));
+  circuits.retainInstances(discovery.instanceIds());
   // Bật resolver nếu có ít nhất một route kiểm tra permission hoặc cần forward permission xuống service.
   const needsPermissions = spec.routes.some(
     (r) => (r.permissions?.length ?? 0) > 0 || r.forwardPermissions === true,
@@ -63,6 +70,7 @@ export async function buildGateway(config: GatewayConfig, logger?: GatewayLogger
         discovery,
         transport,
         balancer,
+        circuits,
         timeoutMs: config.rpcTimeoutMs,
         maxAttempts: config.failoverMaxAttempts,
         onRpc: () => logger?.log?.('Authorization RPC: authorization.access.resolve'),
@@ -78,6 +86,7 @@ export async function buildGateway(config: GatewayConfig, logger?: GatewayLogger
   const handler = new GatewayHandler({
     authenticator: config.auth ? new JwtAuthenticator(config.auth.issuer, config.auth.audience, config.auth.jwksUrl) : undefined,
     permissionResolver,
+    circuits,
     corsOrigins: config.corsOrigins,
     routeTable,
     discovery,

@@ -1,3 +1,4 @@
+import { metrics } from '@opentelemetry/api';
 import { RequestContext } from '@lib-infrastructure/core';
 import { JsonLogger } from '@lib-infrastructure/observability';
 import type { GatewayData, GatewayUser } from '@lib-infrastructure/gateway-rpc';
@@ -933,5 +934,290 @@ describe('GatewayHandler: flat input validation and security', () => {
       details: { fields: ['name', 'requestId'] },
     });
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('per-instance circuit breaker', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  function spyCircuitMetrics() {
+    const transitionsAdd = jest.fn();
+    const rejectedAdd = jest.fn();
+    let gaugeCallback!: (result: { observe(value: number, attrs: Record<string, string>): void }) => void;
+    const fakeMeter = {
+      createCounter: jest.fn((name: string) => (name === 'pm_circuit_transitions_total' ? { add: transitionsAdd } : { add: rejectedAdd })),
+      createObservableGauge: jest.fn(() => ({
+        addCallback: (cb: typeof gaugeCallback) => { gaugeCallback = cb; },
+      })),
+    };
+    jest.spyOn(metrics, 'getMeter').mockReturnValue(fakeMeter as never);
+    const observeState = () => {
+      const observations: Array<{ value: number; attrs: Record<string, string> }> = [];
+      gaugeCallback({ observe: (value, attrs) => observations.push({ value, attrs }) });
+      return observations;
+    };
+    return { transitionsAdd, rejectedAdd, observeState };
+  }
+
+  it.each([
+    new RpcTimeoutError('get', instance, 100),
+    new RpcConnectionError(instance, 'lost', true),
+    new RpcRemoteError('get', instance, 'internal'),
+    new RpcRemoteError('get', instance, { statusCode: 500, code: 'ERROR', message: 'failed' }),
+  ])('counts consecutive %s failures and allows one recovery probe', async failure => {
+    jest.useFakeTimers();
+    let outcome: Error | undefined = failure;
+    const { handle, calls } = setup(() => { if (outcome) throw outcome; });
+    const request = () => handle({ url: '/users/1' });
+    for (const reset of [undefined, new RpcRemoteError('get', instance, { statusCode: 404, code: 'MISS', message: 'missing' })]) {
+      for (let i = 0; i < 4; i++) await request();
+      outcome = reset;
+      expect((await request()).status).toBe(reset ? 404 : 200);
+      outcome = failure;
+    }
+    for (let i = 0; i < 5; i++) await request();
+    jest.advanceTimersByTime(1001);
+    expect(await request()).toMatchObject({
+      status: 503, body: { code: 'SERVICE_UNAVAILABLE' },
+      headers: { 'retry-after': '29', 'content-type': 'application/problem+json' },
+    });
+    expect(calls).toHaveLength(15);
+    jest.advanceTimersByTime(28999);
+    const [, blocked] = await Promise.all([request(), request()]);
+    expect(blocked.status).toBe(503);
+    expect(calls).toHaveLength(16);
+    expect((await request()).headers['retry-after']).toBe('30');
+    jest.advanceTimersByTime(30000);
+    outcome = undefined;
+    expect((await request()).status).toBe(200);
+    expect((await request()).status).toBe(200);
+  });
+
+  it('keeps closed breakers open to traffic even after a backward clock jump', async () => {
+    let clock = 100_000;
+    let shouldFail = true;
+    const handler = new GatewayHandler({
+      routeTable: RouteTable.from(routes),
+      discovery: fakeDiscovery([instance]),
+      transport: fakeTransport(() => {
+        if (shouldFail) throw new RpcTimeoutError('user.getById', instance, 100);
+        return { ok: true };
+      }).transport,
+      balancer: new RoundRobinBalancer(),
+      circuitBreaker: { failureThreshold: 1, openMs: 30_000 },
+      now: () => clock,
+      rpcTimeoutMs: 100,
+      maxAttempts: 1,
+    });
+
+    expect((await handler.handle({ method: 'GET', url: '/users/1', headers: {} })).status).toBe(504);
+    expect((await handler.handle({ method: 'GET', url: '/users/1', headers: {} })).status).toBe(503);
+    clock = 130_000;
+    shouldFail = false;
+    expect((await handler.handle({ method: 'GET', url: '/users/1', headers: {} })).status).toBe(200);
+
+    clock = 110_000;
+    expect((await handler.handle({ method: 'GET', url: '/users/1', headers: {} })).status).toBe(200);
+  });
+
+  it('records state, transition, rejection metrics and JSON transition logs without high-cardinality labels or 503 log spam', async () => {
+    const { transitionsAdd, rejectedAdd, observeState } = spyCircuitMetrics();
+    let clock = 0;
+    let fail = true;
+    const infoLogs: string[] = [];
+    const warnErrorLogs: string[] = [];
+    const handler = new GatewayHandler({
+      routeTable: RouteTable.from(routes),
+      discovery: fakeDiscovery([instance]),
+      transport: fakeTransport(() => {
+        if (fail) throw new RpcTimeoutError('user.getById', instance, 100);
+        return { ok: true };
+      }).transport,
+      balancer: new RoundRobinBalancer(),
+      circuitBreaker: { failureThreshold: 1, openMs: 30_000 },
+      now: () => clock,
+      rpcTimeoutMs: 100,
+      maxAttempts: 1,
+      logger: {
+        log: (m) => infoLogs.push(m),
+        warn: (m) => warnErrorLogs.push(m),
+        error: (m) => warnErrorLogs.push(m),
+      },
+    });
+
+    await handler.handle({ method: 'GET', url: '/users/1', headers: { 'x-request-id': 'req-metric-1' } });
+    expect(observeState()).toEqual([{ value: 2, attrs: { service: 'user', instance: 'user-1' } }]);
+
+    const warnCountBefore503 = warnErrorLogs.length;
+    expect((await handler.handle({ method: 'GET', url: '/users/1', headers: {} })).status).toBe(503);
+    expect(warnErrorLogs).toHaveLength(warnCountBefore503);
+    expect(rejectedAdd).toHaveBeenCalledWith(1, { service: 'user' });
+
+    clock = 30_000;
+    fail = false;
+    expect((await handler.handle({ method: 'GET', url: '/users/1', headers: {} })).status).toBe(200);
+    expect(observeState()).toEqual([{ value: 0, attrs: { service: 'user', instance: 'user-1' } }]);
+    expect(transitionsAdd.mock.calls).toEqual([
+      [1, { service: 'user', to: 'open' }],
+      [1, { service: 'user', to: 'half-open' }],
+      [1, { service: 'user', to: 'closed' }],
+    ]);
+    expect(infoLogs.map((line) => JSON.parse(line))).toEqual([
+      { event: 'circuit_transition', service: 'user', instance: 'user-1', from: 'closed', to: 'open' },
+      { event: 'circuit_transition', service: 'user', instance: 'user-1', from: 'open', to: 'half-open' },
+      { event: 'circuit_transition', service: 'user', instance: 'user-1', from: 'half-open', to: 'closed' },
+    ]);
+  });
+
+  it('accounts per-instance failover outcomes separately, preserves failover rules, and releases half-open probes if logger throws', async () => {
+    const i1: Instance = { id: 'user-1', service: 'user', host: '127.0.0.1', port: 4001 };
+    const i2: Instance = { id: 'user-2', service: 'user', host: '127.0.0.1', port: 4002 };
+    let clock = 0;
+    let i1Mode: 'refused' | 'reset' | 'timeout' | '500' | 'ok' = 'refused';
+    let i2Fail = false;
+    let throwOnWarn = false;
+    const { transport, calls } = fakeTransport((pattern, _payload, inst) => {
+      if (inst.id === 'user-1') {
+        if (i1Mode === 'refused') throw new RpcConnectionError(inst, new Error('ECONNREFUSED'), false);
+        if (i1Mode === 'reset') throw new RpcConnectionError(inst, new Error('ECONNRESET'), true);
+        if (i1Mode === 'timeout') throw new RpcTimeoutError(pattern, inst, 100);
+        if (i1Mode === '500') throw new RpcRemoteError(pattern, inst, { statusCode: 500, code: 'ERR', message: 'boom' });
+      }
+      if (inst.id === 'user-2' && i2Fail) throw new RpcTimeoutError(pattern, inst, 100);
+      return { by: inst.id };
+    });
+    const handler = new GatewayHandler({
+      routeTable: RouteTable.from(routes),
+      discovery: fakeDiscovery([i1, i2]),
+      transport,
+      balancer: new RoundRobinBalancer(),
+      circuitBreaker: { failureThreshold: 2, openMs: 30_000 },
+      now: () => clock,
+      rpcTimeoutMs: 100,
+      maxAttempts: 3,
+      logger: {
+        warn: () => { if (throwOnWarn) throw new Error('logger failed'); },
+        error: () => undefined,
+      },
+    });
+
+    // Failover attempts: i1 refused (2x opens i1), i2 serves; subsequent requests skip open i1.
+    expect(await handler.handle({ method: 'GET', url: '/users/1', headers: {} })).toMatchObject({ status: 200, body: { by: 'user-2' } });
+    expect(await handler.handle({ method: 'GET', url: '/users/1', headers: {} })).toMatchObject({ status: 200, body: { by: 'user-2' } });
+    expect(await handler.handle({ method: 'GET', url: '/users/1', headers: {} })).toMatchObject({ status: 200, body: { by: 'user-2' } });
+    expect(await handler.handle({ method: 'GET', url: '/users/1', headers: {} })).toMatchObject({ status: 200, body: { by: 'user-2' } });
+    expect(await handler.handle({ method: 'GET', url: '/users/1', headers: {} })).toMatchObject({ status: 200, body: { by: 'user-2' } });
+    expect(calls.map((c) => c.instance.id)).toEqual(['user-1', 'user-2', 'user-2', 'user-1', 'user-2', 'user-2', 'user-2']);
+
+    // Preserved failover rule: align round-robin to user-1, then verify delivered reset, timeout, and 500 never fail over to i2.
+    expect((await handler.handle({ method: 'GET', url: '/users/1', headers: {} })).status).toBe(200);
+    for (const mode of ['reset', 'timeout', '500'] as const) {
+      clock += 30_000;
+      i1Mode = mode;
+      const before = calls.length;
+      const res = await handler.handle({ method: 'GET', url: '/users/1', headers: {} });
+      expect(res.status).toBe(mode === 'timeout' ? 504 : mode === '500' ? 500 : 502);
+      expect(calls.slice(before).map((c) => c.instance.id)).toEqual(['user-1']);
+      expect((await handler.handle({ method: 'GET', url: '/users/1', headers: {} })).status).toBe(200);
+    }
+
+    // Logger throw on failover onto a half-open i2 still releases i2 back to open via finally.
+    i2Fail = true;
+    await handler.handle({ method: 'GET', url: '/users/1', headers: {} }); // i2 failure 1
+    await handler.handle({ method: 'GET', url: '/users/1', headers: {} }); // i2 failure 2 -> i2 open (retryAt = clock + 30_000)
+    clock += 30_000;
+    i1Mode = 'refused';
+    throwOnWarn = true;
+    // Round-robin tries i1 first, fails over to half-open i2, and logger.warn throws before send.
+    expect((await handler.handle({ method: 'GET', url: '/users/1', headers: {} })).status).toBe(500);
+    throwOnWarn = false;
+    i2Fail = false;
+    // If i2 had been stranded in half-open, retry-after would stay 1s forever; instead i2 is open (30s) and recovers after openMs.
+    const whileOpen = await handler.handle({ method: 'GET', url: '/users/1', headers: {} });
+    expect(whileOpen.status).toBe(503);
+    expect(whileOpen.headers['retry-after']).toBe('30');
+    clock += 30_000;
+    const recovered = await handler.handle({ method: 'GET', url: '/users/1', headers: {} });
+    expect(recovered.status).toBe(200);
+  });
+
+  it('uses earliest peer Retry-After when all open, 1s when any probe is half-open, and reopens timed-out async probes', async () => {
+    const i1: Instance = { id: 'user-1', service: 'user', host: '127.0.0.1', port: 4001 };
+    const i2: Instance = { id: 'user-2', service: 'user', host: '127.0.0.1', port: 4002 };
+    let clock = 0;
+    let pendingProbe!: { reject: (err: Error) => void };
+    let mode: 'fail' | 'hang' = 'fail';
+    const handler = new GatewayHandler({
+      routeTable: RouteTable.from(routes),
+      discovery: fakeDiscovery([i1, i2]),
+      transport: fakeTransport((pattern, _payload, inst) => {
+        if (mode === 'hang') {
+          return new Promise((_, reject) => { pendingProbe = { reject }; });
+        }
+        throw new RpcTimeoutError(pattern, inst, 100);
+      }).transport,
+      balancer: new RoundRobinBalancer(),
+      circuitBreaker: { failureThreshold: 1, openMs: 30_000 },
+      now: () => clock,
+      rpcTimeoutMs: 100,
+      maxAttempts: 1,
+    });
+
+    expect((await handler.handle({ method: 'GET', url: '/users/1', headers: {} })).status).toBe(504); // i1 open until 30_000
+    clock = 10_000;
+    expect((await handler.handle({ method: 'GET', url: '/users/1', headers: {} })).status).toBe(504); // i2 open until 40_000
+
+    clock = 15_000;
+    const early = await handler.handle({ method: 'GET', url: '/users/1', headers: {} });
+    expect(early.status).toBe(503);
+    expect(early.headers['retry-after']).toBe('15');
+
+    clock = 30_000;
+    mode = 'hang';
+    const probePromise = handler.handle({ method: 'GET', url: '/users/1', headers: {} });
+    const concurrent = await handler.handle({ method: 'GET', url: '/users/1', headers: {} });
+    expect(concurrent.status).toBe(503);
+    expect(concurrent.headers['retry-after']).toBe('1');
+
+    pendingProbe.reject(new RpcTimeoutError('user.getById', i1, 100));
+    expect((await probePromise).status).toBe(504);
+    const afterTimeout = await handler.handle({ method: 'GET', url: '/users/1', headers: {} });
+    expect(afterTimeout.status).toBe(503);
+    expect(afterTimeout.headers['retry-after']).toBe('10');
+  });
+
+  it('does not re-insert an instance removed during an in-flight request', async () => {
+    const i1: Instance = { id: 'user-1', service: 'user', host: '127.0.0.1', port: 4001 };
+    const i2: Instance = { id: 'user-2', service: 'user', host: '127.0.0.1', port: 4002 };
+    const { observeState } = spyCircuitMetrics();
+    let releaseI1!: () => void;
+    let onI1Enter!: () => void;
+    const entered = new Promise<void>((resolve) => { onI1Enter = resolve; });
+    const handler = new GatewayHandler({
+      routeTable: RouteTable.from(routes),
+      discovery: fakeDiscovery([i1, i2]),
+      transport: fakeTransport(async (_pattern, _payload, inst) => {
+        if (inst.id === 'user-1') {
+          onI1Enter();
+          await new Promise<void>((resolve) => { releaseI1 = resolve; });
+          throw new RpcConnectionError(inst, new Error('ECONNREFUSED'), false);
+        }
+        return { ok: true };
+      }).transport,
+      balancer: new RoundRobinBalancer(),
+      rpcTimeoutMs: 100,
+      maxAttempts: 2,
+    });
+
+    handler.retainInstances(new Set(['user-1', 'user-2']));
+    const pending = handler.handle({ method: 'GET', url: '/users/1', headers: {} });
+    await entered;
+    handler.retainInstances(new Set(['user-1']));
+    releaseI1();
+    expect((await pending).status).toBe(200);
+    expect(observeState().map((o) => o.attrs.instance)).toEqual(['user-1']);
   });
 });

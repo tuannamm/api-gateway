@@ -1,3 +1,4 @@
+import { defaults } from './circuit-breaker';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { ConfigError } from './errors';
@@ -15,6 +16,8 @@ export interface GatewayConfig {
   specPath: string;
   /** Service Registry: nguồn danh sách instance. */
   discovery: DiscoveryConfig;
+  /** Cấu hình circuit breaker cho từng instance. */
+  circuitBreaker?: typeof defaults;
   /** Thời gian tối đa chờ service trả lời (ms). Quá thì 504. */
   rpcTimeoutMs: number;
   /** Kích thước body tối đa (byte). Quá thì 413. */
@@ -105,6 +108,10 @@ export function loadConfig(
     specsDir,
     specPath,
     discovery,
+    circuitBreaker: {
+      failureThreshold: positiveInt(env, 'GATEWAY_CB_FAILURE_THRESHOLD', defaults.failureThreshold, 100),
+      openMs: positiveInt(env, 'GATEWAY_CB_OPEN_MS', defaults.openMs, 600_000, 1_000),
+    },
     rpcTimeoutMs: positiveInt(env, 'GATEWAY_RPC_TIMEOUT_MS', DEFAULT_RPC_TIMEOUT_MS),
     bodyLimit: positiveInt(env, 'GATEWAY_BODY_LIMIT', DEFAULT_BODY_LIMIT),
     failoverMaxAttempts: positiveInt(env, 'GATEWAY_FAILOVER_MAX_ATTEMPTS', DEFAULT_FAILOVER_MAX_ATTEMPTS, 10),
@@ -154,12 +161,18 @@ function loadDiscoveryConfig(env: NodeJS.ProcessEnv): DiscoveryConfig {
 }
 
 /** Đọc số nguyên dương từ env; sai định dạng thì báo lỗi thay vì âm thầm dùng NaN. */
-function positiveInt(env: NodeJS.ProcessEnv, name: string, fallback: number, max = Number.MAX_SAFE_INTEGER): number {
+function positiveInt(
+  env: NodeJS.ProcessEnv,
+  name: string,
+  fallback: number,
+  max = Number.MAX_SAFE_INTEGER,
+  min = 1,
+): number {
   const raw = env[name]?.trim();
   if (!raw) return fallback;
   const value = Number(raw);
-  if (!/^\d+$/.test(raw) || value < 1 || value > max) {
-    throw new ConfigError(`${name} must be an integer between 1 and ${max}, got "${raw}".`);
+  if (!/^\d+$/.test(raw) || value < min || value > max) {
+    throw new ConfigError(`${name} must be an integer between ${min} and ${max}, got "${raw}".`);
   }
   return value;
 }

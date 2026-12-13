@@ -1,7 +1,9 @@
 import { buildGatewayData } from '@lib-infrastructure/gateway-rpc';
+import { retryAfterSeconds, type CircuitRegistry } from '../circuit-breaker';
 import type { Instance, ServiceDiscovery } from '../discovery/types';
 import type { LoadBalancer } from '../load-balancer';
-import type { RpcTransport } from '../transport/types';
+import { asRemoteError, GatewayError } from '../problem';
+import { RpcRemoteError, type RpcTransport } from '../transport/types';
 
 /**
  * Nguồn permission của một user. Gateway KHÔNG tin permission do client gửi:
@@ -18,6 +20,7 @@ export interface RpcPermissionResolverOptions {
   discovery: ServiceDiscovery;
   transport: RpcTransport;
   balancer: LoadBalancer;
+  circuits?: CircuitRegistry;
   timeoutMs: number;
   /** Số instance tối đa được thử. Đọc quyền là thao tác chỉ đọc nên thử lại sang instance khác là an toàn. */
   maxAttempts: number;
@@ -34,7 +37,7 @@ export class RpcPermissionResolver implements PermissionResolver {
   }
 
   async resolveAccess(userId: string, requestId: string): Promise<unknown> {
-    const { discovery, transport, balancer, timeoutMs, maxAttempts } = this.options;
+    const { discovery, transport, balancer, circuits, timeoutMs, maxAttempts } = this.options;
     const pattern = this.options.pattern ?? AUTHZ_PATTERN;
     const instances = await discovery.resolve(pattern);
     if (instances.length === 0) throw new Error(`No instance handles "${pattern}"`);
@@ -44,18 +47,37 @@ export class RpcPermissionResolver implements PermissionResolver {
       requestId,
     });
     let lastError: unknown;
-    const candidates: Instance[] = balancer.order(pattern, instances).slice(0, maxAttempts);
+    let retryMs = Infinity;
+    let attempts = 0;
+    const candidates: Instance[] = balancer.order(pattern, instances);
     for (const instance of candidates) {
+      const breaker = circuits?.get(instance);
+      const finish = breaker?.acquire();
+      if (breaker && !finish) {
+        retryMs = Math.min(retryMs, breaker.retryMs);
+        continue;
+      }
+      let healthy = false;
       try {
         this.options.onRpc?.();
         const result = await transport.send(instance, pattern, data, timeoutMs);
         parsePermissions(result);
+        healthy = true;
         return result;
       } catch (error) {
+        const remote = error instanceof RpcRemoteError ? asRemoteError(error.payload) : undefined;
+        healthy = remote !== undefined && remote.statusCode < 500;
         lastError = error;
+        if (++attempts >= maxAttempts) break;
+      } finally {
+        finish?.(healthy);
       }
     }
-    throw lastError;
+    if (lastError !== undefined) throw lastError;
+    circuits?.recordRejected(instances[0].service);
+    throw new GatewayError(503, 'SERVICE_UNAVAILABLE', 'All service instances are temporarily unavailable', {
+      'retry-after': retryAfterSeconds(retryMs),
+    });
   }
 }
 

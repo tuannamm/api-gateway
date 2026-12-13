@@ -12,6 +12,22 @@ function env(overrides: Record<string, string | undefined>): NodeJS.ProcessEnv {
 }
 
 describe('loadConfig', () => {
+  it('parses and validates GATEWAY_CB_FAILURE_THRESHOLD (1..100) and GATEWAY_CB_OPEN_MS (1000..600000)', () => {
+    expect(
+      loadConfig(env({ GATEWAY_PROJECT: 'demo', GATEWAY_CB_FAILURE_THRESHOLD: '1', GATEWAY_CB_OPEN_MS: '1000' })).circuitBreaker,
+    ).toEqual({ failureThreshold: 1, openMs: 1_000 });
+    expect(
+      loadConfig(env({ GATEWAY_PROJECT: 'demo', GATEWAY_CB_FAILURE_THRESHOLD: '100', GATEWAY_CB_OPEN_MS: '600000' })).circuitBreaker,
+    ).toEqual({ failureThreshold: 100, openMs: 600_000 });
+
+    for (const value of ['0', '-1', '1.5', 'wrong', '101']) {
+      expect(() => loadConfig(env({ GATEWAY_PROJECT: 'demo', GATEWAY_CB_FAILURE_THRESHOLD: value }))).toThrow('GATEWAY_CB_FAILURE_THRESHOLD');
+    }
+    for (const value of ['0', '-1', '1.5', 'wrong', '999', '600001']) {
+      expect(() => loadConfig(env({ GATEWAY_PROJECT: 'demo', GATEWAY_CB_OPEN_MS: value }))).toThrow('GATEWAY_CB_OPEN_MS');
+    }
+  });
+
   it('defaults authorization TTL to 300 seconds and validates AUTHZ_CACHE_TTL_SECONDS', () => {
     expect(loadConfig(env({ GATEWAY_PROJECT: 'demo' })).authz.cacheTtlMs).toBe(300_000);
     expect(loadConfig(env({ GATEWAY_PROJECT: 'demo', AUTHZ_CACHE_TTL_SECONDS: '17' })).authz.cacheTtlMs).toBe(17_000);
@@ -45,6 +61,7 @@ describe('loadConfig', () => {
 
   it('applies defaults for timeout, body limit and port', () => {
     expect(loadConfig(env({ GATEWAY_PROJECT: 'demo' }))).toMatchObject({
+      circuitBreaker: { failureThreshold: 5, openMs: 30_000 },
       rpcTimeoutMs: 10_000,
       bodyLimit: 1024 * 1024,
       failoverMaxAttempts: 3,

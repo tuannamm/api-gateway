@@ -18,8 +18,6 @@ export interface LoadBalancer {
  *   làm phân phối của từng pattern bị lệch: nếu request xen kẽ "user.getById" và
  *   "user.list" với 2 instance, mỗi pattern sẽ luôn rơi vào cùng một instance.
  * - Sắp theo id trước khi xoay, để thứ tự không phụ thuộc thứ tự registry trả về.
- * - Không giữ trạng thái "instance nào đang chết": việc đó là outlier detection /
- *   circuit breaker (Bước 5).
  */
 export class RoundRobinBalancer implements LoadBalancer {
   private readonly counters = new Map<string, number>();

@@ -155,4 +155,19 @@ describe('RegistryDiscovery', () => {
 
     expect(await discovery.resolve('user.list')).toHaveLength(1);
   });
+
+  it('tracks unique active instanceIds across refreshes', async () => {
+    const { fn } = fakeFetch(snapshot(1, [echo1, echo2]), snapshot(2, [echo2]), snapshot(3, []));
+    const { discovery } = create(fn);
+    const seenIds: string[][] = [];
+    discovery.onChange(() => seenIds.push([...discovery.instanceIds()].sort()));
+
+    await discovery.refresh();
+    expect([...discovery.instanceIds()].sort()).toEqual(['echo-1', 'echo-2']);
+    await discovery.refresh();
+    expect([...discovery.instanceIds()]).toEqual(['echo-2']);
+    await discovery.refresh();
+    expect(discovery.instanceIds().size).toBe(0);
+    expect(seenIds).toEqual([['echo-1', 'echo-2'], ['echo-2'], []]);
+  });
 });

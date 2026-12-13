@@ -19,6 +19,7 @@ export { loadSpec, extractRoutes, pickSuccessStatus, type LoadedSpec } from './s
 export { RouteTable } from './route-table';
 export { resolveRequestId, REQUEST_ID_HEADER } from './request-id';
 export { GatewayError, toProblem, PROBLEM_CONTENT_TYPE, type ProblemDetails } from './problem';
+export { CircuitRegistry, type CircuitRegistryOptions, type CircuitState } from './circuit-breaker';
 export type { Instance, ServiceDiscovery } from './discovery/types';
 export {
   RegistryDiscovery,
