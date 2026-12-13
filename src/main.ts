@@ -1,5 +1,6 @@
+import { onShutdown, shutdownTelemetry } from '@lib-infrastructure/observability/register';
+import { JsonLogger } from '@lib-infrastructure/observability';
 import { existsSync } from 'node:fs';
-import { Logger } from '@nestjs/common';
 import { createGatewayApp } from './create-app';
 import { buildGateway, loadConfig, type Gateway } from './gateway';
 
@@ -8,7 +9,7 @@ import { buildGateway, loadConfig, type Gateway } from './gateway';
 if (existsSync('.env')) process.loadEnvFile('.env');
 
 async function bootstrap(): Promise<void> {
-  const logger = new Logger('Gateway');
+  const logger = new JsonLogger('Gateway');
 
   // CONTROL PLANE trước: config + spec + discovery. Sai thì dừng ngay, không mở cổng.
   let gateway: Gateway;
@@ -20,7 +21,9 @@ async function bootstrap(): Promise<void> {
     });
   } catch (error) {
     logger.error((error as Error).message);
-    process.exit(1);
+    await shutdownTelemetry();
+    process.exitCode = 1;
+    return;
   }
 
   const { config, spec, unservedPatterns } = gateway;
@@ -32,6 +35,10 @@ async function bootstrap(): Promise<void> {
 
   // DATA PLANE: mở cổng nhận request.
   const app = await createGatewayApp(gateway);
+  onShutdown(async () => {
+    try { await app.close(); }
+    finally { await shutdownTelemetry(); }
+  });
   await app.listen(config.port, '0.0.0.0');
   logger.log(`Listening on http://localhost:${config.port}`);
 }

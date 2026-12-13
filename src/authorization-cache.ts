@@ -1,3 +1,4 @@
+import { instruments } from '@lib-infrastructure/observability';
 import { Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { createClient } from 'redis';
@@ -107,14 +108,18 @@ export class RedisPermissionResolver implements PermissionResolver {
       if (snapshot[0] && snapshot[1] && snapshot[2] && snapshot[3]) {
         const entry = JSON.parse(snapshot[3]);
         if (entry?.epoch === snapshot[0] && entry.generation === snapshot[1] && entry.userToken === snapshot[2]) {
-          return parsePermissions(entry.result);
+          const permissions = parsePermissions(entry.result);
+          instruments().authzCacheRequests.add(1, { result: 'hit' });
+          return permissions;
         }
       }
     } catch {
       snapshot = undefined;
+      instruments().authzCacheRequests.add(1, { result: 'error' });
       this.logger.warn('Authorization cache read failed; using RPC');
     }
 
+    if (snapshot) instruments().authzCacheRequests.add(1, { result: 'miss' });
     const result = await rpcWithDeadline(this.inner.resolveAccess(userId, requestId), this.rpcTimeoutMs);
     const permissions = parsePermissions(result);
     if (snapshot?.[0] && snapshot[1] && snapshot[2]) {

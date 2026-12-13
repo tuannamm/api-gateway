@@ -1,3 +1,4 @@
+import { metrics, context, trace, ROOT_CONTEXT, TraceFlags } from '@opentelemetry/api';
 import type { INestMicroservice } from '@nestjs/common';
 import { getFreePort, startEchoFixture } from '../../../test/support/echo-fixture';
 import type { Instance } from '../discovery/types';
@@ -41,6 +42,20 @@ describe('TcpTransport', () => {
   it('sends a message and returns the response', async () => {
     const result = await transport.send(instance, 'user.getById', payload('42'), 1_000);
     expect(result).toEqual({ echo: { id: '42', requestId: 'r' } });
+  });
+
+  it.each(['ok', 'error', 'timeout'])('injects W3C metadata and records %s duration', async outcome => {
+    const record = jest.fn();
+    const m = metrics.getMeter('test');
+    jest.spyOn(m, 'createHistogram').mockReturnValue({ record } as never);
+    jest.spyOn(metrics, 'getMeter').mockReturnValue(m);
+    const parent = trace.setSpanContext(ROOT_CONTEXT, { traceId: '12345678901234567890123456789012', spanId: '1234567890123456', traceFlags: TraceFlags.SAMPLED });
+    jest.spyOn(context, 'active').mockReturnValue(parent);
+    const pending = transport.send(instance, 'user.getById', payload(outcome === 'ok' ? '42' : outcome === 'error' ? 'missing' : 'slow'), 50);
+    if (outcome === 'ok') {
+      await expect(pending).resolves.toMatchObject({ echo: { __rpcTrace: { traceparent: '00-12345678901234567890123456789012-1234567890123456-01' } } });
+    } else await expect(pending).rejects.toThrow();
+    expect(record).toHaveBeenCalledWith(expect.any(Number), { pattern: 'user.getById', outcome });
   });
 
   it('reuses one connection per host:port', async () => {

@@ -1,3 +1,4 @@
+import { rpcClientCall, rpcPayload } from '@lib-infrastructure/observability';
 import { types } from 'node:util';
 import { ClientProxyFactory, Transport, type ClientProxy } from '@nestjs/microservices';
 import { firstValueFrom, timeout, TimeoutError } from 'rxjs';
@@ -40,6 +41,10 @@ export class TcpTransport implements RpcTransport {
   private readonly clients = new Map<string, ClientProxy>();
 
   async send(instance: Instance, pattern: string, payload: unknown, timeoutMs: number): Promise<unknown> {
+    return rpcClientCall(pattern, () => this.sendInternal(instance, pattern, rpcPayload(payload), timeoutMs));
+  }
+
+  private async sendInternal(instance: Instance, pattern: string, payload: unknown, timeoutMs: number): Promise<unknown> {
     const key = `${instance.host}:${instance.port}`;
     const client = this.clientFor(key, instance);
 

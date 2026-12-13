@@ -1,3 +1,4 @@
+import { RequestContext } from '@lib-infrastructure/core';
 import {
   buildGatewayData,
   GatewayInputError,
@@ -130,6 +131,11 @@ export class GatewayHandler {
    * nên phải trả lời trước bước authenticate. Origin lạ không nhận header CORS nào.
    */
   async handle(request: IncomingRequest): Promise<OutgoingResponse> {
+    const requestId = RequestContext.current()?.requestId ?? resolveRequestId(request.headers[REQUEST_ID_HEADER]);
+    return RequestContext.run({ requestId }, () => this.handleRequest({ ...request, headers: { ...request.headers, [REQUEST_ID_HEADER]: requestId } }));
+  }
+
+  private async handleRequest(request: IncomingRequest): Promise<OutgoingResponse> {
     if (this.corsOrigins.size === 0) return this.dispatch(request);
 
     const origin = firstHeader(request.headers.origin);

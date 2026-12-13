@@ -1,3 +1,5 @@
+import { RequestContext } from '@lib-infrastructure/core';
+import { JsonLogger } from '@lib-infrastructure/observability';
 import type { GatewayData, GatewayUser } from '@lib-infrastructure/gateway-rpc';
 import { CachingPermissionResolver } from './auth/permission-resolver';
 import type { Instance, ServiceDiscovery } from './discovery/types';
@@ -66,6 +68,23 @@ function setup(
 }
 
 describe('GatewayHandler: success path', () => {
+  it.each(['request-from-client', undefined])('keeps request context and JSON logs consistent with RPC metadata: %s', async requestId => {
+    const output = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const { handle, calls } = setup(async () => {
+      await new Promise(resolve => setImmediate(resolve));
+      new JsonLogger('Request').log('during request');
+      return { requestId: RequestContext.current()?.requestId };
+    });
+    const response = await handle({ url: '/users/42', headers: requestId ? { 'x-request-id': requestId } : {} });
+    const resolved = response.headers['x-request-id'];
+    expect(resolved).toBeTruthy();
+    if (requestId) expect(resolved).toBe(requestId);
+    expect(calls[0].payload.requestId).toBe(resolved);
+    expect(response.body).toEqual({ requestId: resolved });
+    expect(JSON.parse(output.mock.calls[0][0] as string).requestId).toBe(resolved);
+    expect(RequestContext.current()).toBeUndefined();
+  });
+
   it('forwards query values as strings for every route, leaving coercion to the service', async () => {
     const { handle, calls } = setup();
     await handle({ method: 'DELETE', url: '/projects/p/review/entries/e?version=2&reviewRound=1' });

@@ -1,3 +1,5 @@
+import { RequestContext } from '@lib-infrastructure/core';
+import { JsonLogger } from '@lib-infrastructure/observability';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -23,10 +25,14 @@ export async function createGatewayApp(gateway: Gateway): Promise<NestFastifyApp
   adapter.getInstance().removeContentTypeParser('text/plain');
 
   const app = await NestFactory.create<NestFastifyApplication>(GatewayModule.forRoot(gateway), adapter, {
-    logger: ['error', 'warn', 'log'],
+    logger: new JsonLogger(),
+  });
+  adapter.getInstance().addHook('onRequest', (request, _reply, done) => {
+    const requestId = resolveRequestId(request.headers[REQUEST_ID_HEADER]);
+    request.headers[REQUEST_ID_HEADER] = requestId;
+    RequestContext.run({ requestId }, done);
   });
   app.useGlobalFilters(new ProblemExceptionFilter());
-  app.enableShutdownHooks();
   if (gateway.authorizationCache) await startRabbitMQ(app);
   return app;
 }
