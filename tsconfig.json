@@ -11,10 +11,7 @@
     "experimentalDecorators": true,
     "allowSyntheticDefaultImports": true,
     "target": "ES2023",
-    "types": [
-      "node",
-      "jest"
-    ],
+    "types": ["node", "jest"],
     "sourceMap": true,
     "rootDir": "./",
     "outDir": "./dist",
@@ -24,6 +21,15 @@
     "strictPropertyInitialization": false
   },
   "references": [
+    {
+      "path": "../lib-infrastructure/libs/core"
+    },
+    {
+      "path": "../lib-infrastructure/libs/observability"
+    },
+    {
+      "path": "../lib-infrastructure/libs/rabbitmq"
+    },
     {
       "path": "../lib-infrastructure/libs/redis"
     },
@@ -35,9 +41,6 @@
     },
     {
       "path": "../lib-infrastructure/libs/jest-preset"
-    },
-    {
-      "path": "../lib-infrastructure/libs/rabbitmq"
     }
   ]
 }
