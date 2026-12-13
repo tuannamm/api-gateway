@@ -57,6 +57,54 @@
           "emailVerified"
         ]
       },
+      "CreatedUser": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "userId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "email": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "format": "email"
+          },
+          "firstName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "lastName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "temporaryPassword": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "username",
+          "enabled",
+          "emailVerified",
+          "temporaryPassword"
+        ]
+      },
       "CreateUser": {
         "type": "object",
         "additionalProperties": false,
@@ -4709,7 +4757,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserAccount"
+                  "$ref": "#/components/schemas/CreatedUser"
                 }
               }
             }
@@ -5094,7 +5142,7 @@
         ]
       }
     },
-    "/users/{id}/password-reset-email": {
+    "/users/{id}/password-reset": {
       "parameters": [
         {
           "name": "id",
@@ -5106,10 +5154,24 @@
         }
       ],
       "post": {
-        "operationId": "identity.users.sendPasswordReset",
+        "operationId": "identity.users.resetPassword",
         "responses": {
-          "204": {
-            "description": "Success"
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "userId": { "type": "string" },
+                    "temporaryPassword": { "type": "string" },
+                    "sessionsRevoked": { "type": "boolean" }
+                  },
+                  "required": ["userId", "temporaryPassword", "sessionsRevoked"]
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid input",
@@ -5183,7 +5245,7 @@
           }
         },
         "x-required-permissions": [
-          "users:write"
+          "users:reset-password"
         ]
       }
     },

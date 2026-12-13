@@ -10,6 +10,27 @@ const FIXTURES = path.resolve(__dirname, '../../test/fixtures/specs');
 const fixture = (project: string) =>
   path.join(FIXTURES, project, 'openapi.yml');
 
+it('registers password reset and documents both temporary password responses', async () => {
+  const file = path.resolve(__dirname, '../../specs/identity/openapi.yml');
+  const spec = await loadSpec(file);
+  expect(spec.routes).toContainEqual(expect.objectContaining({
+    method: 'post', path: '/users/{id}/password-reset',
+    operationId: 'identity.users.resetPassword', permissions: ['users:reset-password'], successStatus: 200,
+  }));
+  expect(spec.routes.some((route) => route.path === '/users/{id}/password-reset-email')).toBe(false);
+  const api = await SwaggerParser.dereference(file) as OpenAPIV3.Document;
+  for (const [route, status] of [['/users', '201'], ['/users/{id}/password-reset', '200']]) {
+    const response = api.paths[route]!.post!.responses[status] as OpenAPIV3.ResponseObject;
+    const schema = response.content!['application/json'].schema as OpenAPIV3.SchemaObject;
+    expect(schema.properties?.temporaryPassword).toEqual({ type: 'string' });
+    expect(schema.required).toContain('temporaryPassword');
+  }
+  const resetResponse = api.paths['/users/{id}/password-reset']!.post!.responses['200'] as OpenAPIV3.ResponseObject;
+  const resetSchema = resetResponse.content!['application/json'].schema as OpenAPIV3.SchemaObject;
+  expect(resetSchema.properties?.sessionsRevoked).toEqual({ type: 'boolean' });
+  expect(resetSchema.required).toContain('sessionsRevoked');
+});
+
 it('registers all DLQ routes with admin-only permission in both specs', async () => {
   const expected = [
     'dlq.summary', 'dlq.messages.list', 'dlq.messages.get',

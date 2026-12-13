@@ -68,6 +68,20 @@ function setup(
 }
 
 describe('GatewayHandler: success path', () => {
+  it.each(['identity.users.create', 'identity.users.resetPassword'])('does not cache or log %s responses', async (operationId) => {
+    const logs: string[] = [];
+    const handler = new GatewayHandler({
+      routeTable: RouteTable.from([{ method: 'post', path: '/test', operationId, successStatus: 200, requiresAuth: false }]),
+      discovery: fakeDiscovery([instance]),
+      transport: fakeTransport(() => ({ temporaryPassword: 'secret-password' })).transport,
+      balancer: new RoundRobinBalancer(), rpcTimeoutMs: 1234, maxAttempts: 1,
+      logger: { warn: (message) => logs.push(message), error: (message) => logs.push(message) },
+    });
+    const response = await handler.handle({ method: 'POST', url: '/test', headers: {} });
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body).toEqual({ temporaryPassword: 'secret-password' });
+    expect(logs.join(' ')).not.toContain('secret-password');
+  });
   it.each(['request-from-client', undefined])('keeps request context and JSON logs consistent with RPC metadata: %s', async requestId => {
     const output = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
     const { handle, calls } = setup(async () => {

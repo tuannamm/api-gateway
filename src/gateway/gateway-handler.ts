@@ -244,6 +244,9 @@ export class GatewayHandler {
 
       // 5. Thành công: status lấy từ spec, vì message RPC không có khái niệm HTTP status.
       const headers: Record<string, string> = { [REQUEST_ID_HEADER]: requestId };
+      if (['identity.users.create', 'identity.users.resetPassword'].includes(route.operationId)) {
+        headers['cache-control'] = 'no-store';
+      }
       if (route.successStatus === 204) return { status: 204, headers };
       headers['content-type'] = JSON_CONTENT_TYPE;
       return { status: route.successStatus, headers, body: result ?? null };
