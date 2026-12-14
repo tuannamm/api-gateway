@@ -696,7 +696,7 @@ describe('identity contract', () => {
 
     // Các route không phải resource.* giữ nguyên không bật x-forward-permissions.
     const nonResourceFlagged = routes.filter(
-      (r) => !r.operationId.startsWith('resource.') && !r.operationId.startsWith('approval.') && !r.operationId.startsWith('dashboard.') && r.operationId !== 'projects.activities.list' && r.operationId !== 'activity.list' && r.forwardPermissions,
+      (r) => !r.operationId.startsWith('resource.') && !r.operationId.startsWith('approval.') && !r.operationId.startsWith('dashboard.') && !r.operationId.startsWith('export.') && r.operationId !== 'projects.activities.list' && r.operationId !== 'activity.list' && r.forwardPermissions,
     );
     expect(nonResourceFlagged).toEqual([]);
   });
@@ -1648,5 +1648,162 @@ describe('task attachment schemas', () => {
       enum: ['attachment', 'inline'],
       default: 'attachment',
     });
+  });
+});
+
+describe('data export routes and schemas', () => {
+  const adapter = new FastifyAdapter({
+    ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
+  });
+  const app = adapter.getInstance();
+  let specDoc: OpenAPIV3.Document;
+
+  const schemaNames = [
+    'CreateExportRequest',
+    'ExportView',
+    'ExportList',
+    'ExportDownloadUrl',
+  ] as const;
+
+  beforeAll(async () => {
+    specDoc = await SwaggerParser.dereference(
+      path.resolve(__dirname, '../../specs/identity/openapi.yml'),
+    ) as OpenAPIV3.Document;
+    for (const name of schemaNames) {
+      app.post(`/${name}`, { schema: { body: specDoc.components!.schemas![name] } }, async (request) => request.body);
+    }
+    await app.ready();
+  });
+
+  afterAll(async () => adapter.close());
+
+  const post = (name: string, payload: unknown) =>
+    app.inject({ method: 'POST', url: `/${name}`, payload: payload as object });
+
+  it('registers all four export routes with x-forward-permissions and expected statuses', async () => {
+    const { routes } = await loadSpec(
+      path.resolve(__dirname, '../../specs/identity/openapi.yml'),
+    );
+    const exportRoutes = routes.filter((r) => r.operationId.startsWith('export.'));
+    expect(exportRoutes).toHaveLength(4);
+
+    for (const [operationId, method, routePath, successStatus] of [
+      ['export.create', 'post', '/exports', 202],
+      ['export.list', 'get', '/exports', 200],
+      ['export.get', 'get', '/exports/{exportId}', 200],
+      ['export.download', 'get', '/exports/{exportId}/download', 200],
+    ] as const) {
+      expect(exportRoutes).toContainEqual({
+        method,
+        path: routePath,
+        operationId,
+        successStatus,
+        requiresAuth: true,
+        permissions: [],
+        forwardPermissions: true,
+      });
+    }
+
+    const createOp = specDoc.paths['/exports']?.post as OpenAPIV3.OperationObject;
+    expect(Object.keys(createOp.responses ?? {}).sort()).toEqual(['202', '400', '401', '403', '429', '503']);
+
+    const listOp = specDoc.paths['/exports']?.get as OpenAPIV3.OperationObject;
+    expect(Object.keys(listOp.responses ?? {}).sort()).toEqual(['200', '400', '401', '503']);
+    const listParams = (listOp.parameters ?? []) as OpenAPIV3.ParameterObject[];
+    expect(listParams.find((p) => p.name === 'limit' && p.in === 'query')?.schema).toEqual({
+      type: 'integer',
+      minimum: 1,
+      maximum: 50,
+      default: 20,
+    });
+    expect(listParams.find((p) => p.name === 'cursor' && p.in === 'query')).toBeDefined();
+
+    const getOp = specDoc.paths['/exports/{exportId}']?.get as OpenAPIV3.OperationObject;
+    expect(Object.keys(getOp.responses ?? {}).sort()).toEqual(['200', '400', '401', '404', '503']);
+
+    const downloadOp = specDoc.paths['/exports/{exportId}/download']?.get as OpenAPIV3.OperationObject;
+    expect(Object.keys(downloadOp.responses ?? {}).sort()).toEqual(['200', '400', '401', '404', '409', '503']);
+  });
+
+  it('validates data export request and response schemas strictly', async () => {
+    const exportId = '7f6d9b3b-8e4c-4c32-9b1f-1234567890ab';
+    const createdAt = '2026-12-14T12:00:00.000Z';
+    const finishedAt = '2026-12-14T12:00:10.000Z';
+    const expiresAt = '2026-12-21T12:00:00.000Z';
+
+    const queuedView = {
+      exportId,
+      type: 'project-tasks',
+      format: 'csv',
+      status: 'queued',
+      errorCode: null,
+      rowCount: null,
+      sizeBytes: null,
+      fileName: null,
+      createdAt,
+      finishedAt: null,
+      expiresAt,
+    };
+    const readyView = {
+      ...queuedView,
+      status: 'ready',
+      rowCount: 42,
+      sizeBytes: 2048,
+      fileName: 'dx-projects-20261214-1200.csv',
+      finishedAt,
+    };
+    const failedView = {
+      ...queuedView,
+      status: 'failed',
+      errorCode: 'EXPORT_TOO_LARGE',
+      finishedAt,
+    };
+    const expiredView = {
+      ...readyView,
+      status: 'expired',
+    };
+
+    expect((await post('CreateExportRequest', {
+      type: 'project-tasks',
+      params: { projectId: 'dx-proj-1' },
+      filters: { status: 'todo', archived: false, limit: 50, tags: ['dx-a'] },
+      format: 'xlsx',
+      locale: 'vi',
+    })).statusCode).toBe(200);
+    expect((await post('CreateExportRequest', {
+      type: 'projects',
+      format: 'csv',
+      locale: 'en',
+    })).statusCode).toBe(200);
+
+    for (const view of [queuedView, readyView, failedView, expiredView]) {
+      expect((await post('ExportView', view)).statusCode).toBe(200);
+    }
+    const pageInfo = { limit: 20, hasNext: false, hasPrev: false, nextCursor: null, prevCursor: null };
+    expect((await post('ExportList', { items: [readyView], pageInfo: { ...pageInfo, hasNext: true, nextCursor: exportId } })).statusCode).toBe(200);
+    expect((await post('ExportList', { items: [], pageInfo })).statusCode).toBe(200);
+    expect((await post('ExportDownloadUrl', {
+      url: 'http://localhost:9000/pm-files/export/dx-file.csv?X-Amz-Signature=dx-sig',
+      expiresAt,
+    })).statusCode).toBe(200);
+
+    for (const [name, invalid] of [
+      ['CreateExportRequest', { type: 'projects', format: 'pdf', locale: 'vi' }],
+      ['CreateExportRequest', { type: 'projects', format: 'csv', locale: 'fr' }],
+      ['CreateExportRequest', { type: 'projects', format: 'csv' }],
+      ['CreateExportRequest', { type: 'projects', format: 'csv', locale: 'vi', extra: true }],
+      ['ExportView', { ...queuedView, status: 'cancelled' }],
+      ['ExportView', { ...queuedView, errorCode: 'UNKNOWN_ERR' }],
+      ['ExportView', { ...queuedView, rowCount: -1 }],
+      ['ExportView', { ...queuedView, extra: true }],
+      ['ExportView', { exportId, type: 'projects', format: 'csv', status: 'queued' }],
+      ['ExportList', { items: [queuedView] }],
+      ['ExportList', { items: [queuedView], nextCursor: null }],
+      ['ExportList', { items: [queuedView], pageInfo, extra: true }],
+      ['ExportDownloadUrl', { url: '', expiresAt }],
+      ['ExportDownloadUrl', { url: 'http://localhost:9000/file.csv', expiresAt, extra: true }],
+    ] as const) {
+      expect((await post(name, invalid)).statusCode).toBe(400);
+    }
   });
 });
