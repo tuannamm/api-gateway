@@ -76,6 +76,7 @@ describe('resource list response schemas', () => {
   const task = {
     id: 'b8046843-8897-4b96-a71d-a71308d603bf', projectId: project.id,
     projectKey: 'RM', projectName: 'Resource management', key: 'RM-1', number: 1,
+    version: 3, canChangeStatus: false,
     title: 'Review task', status: 'in_review', priority: 'medium', dueDate: null,
     assigneeId: 'user-1', assigneeName: 'User',
     approval: { pending: true, approverIds: ['manager-1'] }, updatedAt: date, createdAt: date,
@@ -1491,6 +1492,13 @@ it('requires typeId to create, filters lists by it and describes the type widget
   }
   for (const name of ['Project', 'ProjectListItem', 'Task', 'TaskListItem'])
     expect(schemas[name].required).toContain('type');
+  expect(schemas.TaskListItem.required).toEqual(
+    expect.arrayContaining(['version', 'canChangeStatus']),
+  );
+  expect(schemas.TaskListItem.properties).toMatchObject({
+    version: { type: 'integer', minimum: 1 },
+    canChangeStatus: { type: 'boolean' },
+  });
   for (const route of ['/projects', '/projects/{projectId}/tasks', '/me/tasks'])
     expect(spec.paths[route]!.get!.parameters).toContainEqual(
       expect.objectContaining({ name: 'typeId', in: 'query' }),

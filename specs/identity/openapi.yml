@@ -1635,6 +1635,13 @@
             "type": "string",
             "format": "uuid"
           },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "canChangeStatus": {
+            "type": "boolean"
+          },
           "projectId": {
             "type": "string",
             "format": "uuid"
@@ -1784,6 +1791,8 @@
         },
         "required": [
           "id",
+          "version",
+          "canChangeStatus",
           "projectId",
           "projectKey",
           "key",
