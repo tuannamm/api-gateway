@@ -639,6 +639,12 @@ describe('identity contract', () => {
       ['resource.tasks.changeStatus', 'post', '/tasks/{taskId}/status', [], 200],
       ['resource.tasks.assign', 'put', '/tasks/{taskId}/assignee', [], 200],
       ['resource.tasks.delete', 'delete', '/tasks/{taskId}', [], 204],
+      // Task attachments
+      ['resource.tasks.attachments.list', 'get', '/tasks/{taskId}/attachments', [], 200],
+      ['resource.tasks.attachments.prepare', 'post', '/tasks/{taskId}/attachments', [], 201],
+      ['resource.tasks.attachments.confirm', 'post', '/tasks/{taskId}/attachments/{fileId}/confirm', [], 200],
+      ['resource.tasks.attachments.url', 'get', '/tasks/{taskId}/attachments/{fileId}/url', [], 200],
+      ['resource.tasks.attachments.delete', 'delete', '/tasks/{taskId}/attachments/{fileId}', [], 204],
       // Time entries
       ['resource.timeEntries.listMine', 'get', '/me/time-entries', [], 200],
       ['resource.timeEntries.create', 'post', '/me/time-entries', [], 201],
@@ -1520,5 +1526,127 @@ describe('type request descriptions', () => {
       expect(response.statusCode).toBe(status);
       if (status === 200) expect(response.json().description).toBe(description);
     }
+  });
+});
+
+describe('task attachment schemas', () => {
+  const adapter = new FastifyAdapter({
+    ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
+  });
+  const app = adapter.getInstance();
+  let specDoc: OpenAPIV3.Document;
+
+  const schemaNames = [
+    'PrepareTaskAttachment',
+    'PreparedTaskAttachmentUpload',
+    'TaskAttachment',
+    'TaskAttachmentLimits',
+    'TaskAttachmentList',
+    'TaskAttachmentUrl',
+  ] as const;
+
+  beforeAll(async () => {
+    specDoc = await SwaggerParser.dereference(
+      path.resolve(__dirname, '../../specs/identity/openapi.yml'),
+    ) as OpenAPIV3.Document;
+    for (const name of schemaNames) {
+      app.post(`/${name}`, { schema: { body: specDoc.components!.schemas![name] } }, async (request) => request.body);
+    }
+    await app.ready();
+  });
+
+  afterAll(async () => adapter.close());
+
+  const post = (name: string, payload: unknown) =>
+    app.inject({ method: 'POST', url: `/${name}`, payload: payload as object });
+
+  it('validates task attachment request and response schemas strictly', async () => {
+    const fileId = 'b8046843-8897-4b96-a71d-a71308d603bf';
+    const createdAt = '2026-12-14T00:00:00.000Z';
+    const attachment = {
+      fileId,
+      originalName: 'fm-report.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 2048,
+      uploadedBy: 'fm-user-1',
+      createdAt,
+    };
+
+    const limits = {
+      maxSizeBytes: 26214400,
+      maxFilesPerOwner: 50,
+      allowedMimeTypes: ['application/pdf', 'image/png'],
+      inlineMimeTypes: ['image/png'],
+    };
+
+    expect((await post('PrepareTaskAttachment', {
+      fileName: 'fm-report.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 50 * 1024 * 1024,
+    })).statusCode).toBe(200);
+    for (const fileName of [
+      'Báo-cáo-' + 'ệ'.repeat(80) + '1.pdf',
+      '.gitignore',
+      '...',
+      '  fm-report.pdf  ',
+    ]) {
+      expect((await post('PrepareTaskAttachment', {
+        fileName,
+        mimeType: 'application/pdf',
+        sizeBytes: 128,
+      })).statusCode).toBe(200);
+    }
+    expect((await post('PreparedTaskAttachmentUpload', {
+      fileId,
+      upload: {
+        url: 'http://localhost:9000/pm-files',
+        fields: { key: 'uploads/f1', Policy: 'abc' },
+      },
+      expiresAt: createdAt,
+    })).statusCode).toBe(200);
+    expect((await post('TaskAttachment', attachment)).statusCode).toBe(200);
+    expect((await post('TaskAttachmentLimits', limits)).statusCode).toBe(200);
+    expect((await post('TaskAttachmentList', { items: [attachment], limits })).statusCode).toBe(200);
+    expect((await post('TaskAttachmentUrl', {
+      url: 'http://localhost:9000/pm-files/task/t1/f1?X-Amz-Signature=abc',
+      expiresAt: createdAt,
+    })).statusCode).toBe(200);
+
+    for (const [name, invalid] of [
+      ['PrepareTaskAttachment', { fileName: '   ', mimeType: 'application/pdf', sizeBytes: 1 }],
+      ['PrepareTaskAttachment', { fileName: '.', mimeType: 'application/pdf', sizeBytes: 1 }],
+      ['PrepareTaskAttachment', { fileName: '..', mimeType: 'application/pdf', sizeBytes: 1 }],
+      ['PrepareTaskAttachment', { fileName: ' . ', mimeType: 'application/pdf', sizeBytes: 1 }],
+      ['PrepareTaskAttachment', { fileName: ' .. ', mimeType: 'application/pdf', sizeBytes: 1 }],
+      ['PrepareTaskAttachment', { fileName: 'a/b.pdf', mimeType: 'application/pdf', sizeBytes: 1 }],
+      ['PrepareTaskAttachment', { fileName: 'a\\b.pdf', mimeType: 'application/pdf', sizeBytes: 1 }],
+      ['PrepareTaskAttachment', { fileName: 'fm\u0000.pdf', mimeType: 'application/pdf', sizeBytes: 1 }],
+      ['PrepareTaskAttachment', { fileName: 'fm\n.pdf', mimeType: 'application/pdf', sizeBytes: 1 }],
+      ['PrepareTaskAttachment', { fileName: 'fm\u202epdf', mimeType: 'application/pdf', sizeBytes: 1 }],
+      ['PrepareTaskAttachment', { fileName: 'fm.pdf', mimeType: '   ', sizeBytes: 1 }],
+      ['PrepareTaskAttachment', { fileName: 'fm.pdf', mimeType: 'application/pdf', sizeBytes: 0 }],
+      ['PrepareTaskAttachment', { fileName: 'fm.pdf', mimeType: 'application/pdf', sizeBytes: 10, extra: true }],
+      ['TaskAttachment', { ...attachment, extra: true }],
+      ['TaskAttachmentLimits', { ...limits, maxSizeBytes: 0 }],
+      ['TaskAttachmentLimits', { ...limits, extra: true }],
+      ['TaskAttachmentList', { items: [attachment] }],
+      ['TaskAttachmentList', { items: [attachment], limits, extra: true }],
+      ['TaskAttachmentUrl', { url: '', expiresAt: createdAt }],
+    ] as const) {
+      expect((await post(name, invalid)).statusCode).toBe(400);
+    }
+  });
+
+  it('declares disposition query parameter on GET /tasks/{taskId}/attachments/{fileId}/url', () => {
+    const op = specDoc.paths['/tasks/{taskId}/attachments/{fileId}/url']?.get as OpenAPIV3.OperationObject;
+    const params = (op.parameters ?? []) as OpenAPIV3.ParameterObject[];
+    const disposition = params.find((p) => p.name === 'disposition' && p.in === 'query');
+    expect(disposition).toBeDefined();
+    expect(disposition?.required).toBe(false);
+    expect(disposition?.schema).toEqual({
+      type: 'string',
+      enum: ['attachment', 'inline'],
+      default: 'attachment',
+    });
   });
 });
