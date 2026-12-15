@@ -642,6 +642,10 @@ describe('identity contract', () => {
       ['resource.tasks.delete', 'delete', '/tasks/{taskId}', [], 204],
       // Task attachments
       ['resource.tasks.attachments.list', 'get', '/tasks/{taskId}/attachments', [], 200],
+      ['resource.tasks.comments.list', 'get', '/tasks/{taskId}/comments', [], 200],
+      ['resource.tasks.comments.add', 'post', '/tasks/{taskId}/comments', [], 201],
+      ['resource.tasks.comments.edit', 'patch', '/tasks/{taskId}/comments/{commentId}', [], 200],
+      ['resource.tasks.comments.delete', 'delete', '/tasks/{taskId}/comments/{commentId}', [], 200],
       ['resource.tasks.attachments.prepare', 'post', '/tasks/{taskId}/attachments', [], 201],
       ['resource.tasks.attachments.confirm', 'post', '/tasks/{taskId}/attachments/{fileId}/confirm', [], 200],
       ['resource.tasks.attachments.url', 'get', '/tasks/{taskId}/attachments/{fileId}/url', [], 200],
