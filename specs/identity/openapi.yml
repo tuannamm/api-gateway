@@ -503,7 +503,7 @@
           "description": {
             "type": "string",
             "maxLength": 255,
-            "description": "Chu\u1ed7i r\u1ed7ng = xo\u00e1 m\u00f4 t\u1ea3."
+            "description": "Chuỗi rỗng = xoá mô tả."
           }
         },
         "minProperties": 1
@@ -5127,6 +5127,269 @@
         },
         "required": [
           "version"
+        ]
+      },
+      "ApprovalSubject": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "label"
+        ]
+      },
+      "ApprovalQuorum": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "any",
+              "all",
+              "count"
+            ]
+          },
+          "n": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "ApprovalStepDecision": {
+        "type": "object",
+        "properties": {
+          "by": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "rejected",
+              "changes_requested"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "auto": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "by",
+          "decision",
+          "at",
+          "auto"
+        ]
+      },
+      "ApprovalStep": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "pending",
+              "approved",
+              "rejected",
+              "changes_requested",
+              "withdrawn"
+            ]
+          },
+          "approverIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "approverPermission": {
+            "type": "string"
+          },
+          "quorum": {
+            "$ref": "#/components/schemas/ApprovalQuorum"
+          },
+          "approvedCount": {
+            "type": "integer"
+          },
+          "requiredCount": {
+            "type": "integer"
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalStepDecision"
+            }
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "key",
+          "index",
+          "status",
+          "approverIds",
+          "quorum",
+          "approvedCount",
+          "requiredCount",
+          "decisions"
+        ]
+      },
+      "ApprovalRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/ApprovalSubject"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ApprovalSubject"
+          },
+          "requestedBy": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "system"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "type"
+            ]
+          },
+          "sourceEventId": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "policy": {
+            "type": "string"
+          },
+          "approvers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "approverPermission": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "changes_requested",
+              "withdrawn"
+            ]
+          },
+          "decision": {
+            "$ref": "#/components/schemas/ApprovalStepDecision"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalStep"
+            }
+          },
+          "currentStepIndex": {
+            "type": "integer"
+          },
+          "canDecide": {
+            "type": "boolean"
+          },
+          "canWithdraw": {
+            "type": "boolean"
+          },
+          "canRequestChanges": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "subject",
+          "scope",
+          "requestedBy",
+          "policy",
+          "status",
+          "steps",
+          "currentStepIndex",
+          "canDecide",
+          "canWithdraw",
+          "canRequestChanges",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ]
+      },
+      "ApprovalPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalRequest"
+            }
+          },
+          "pageInfo": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "items",
+          "pageInfo"
         ]
       }
     }
@@ -11064,7 +11327,14 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "pending",
+                "approved",
+                "rejected",
+                "changes_requested",
+                "withdrawn"
+              ]
             }
           },
           {
@@ -11076,17 +11346,44 @@
             }
           },
           {
-            "name": "projectId",
+            "name": "scopeId",
             "in": "query",
             "required": false,
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "scopeType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subjectId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "\\S"
+            },
+            "description": "Filter by the exact subject identifier; combine with subjectType to identify one subject."
           }
         ],
         "responses": {
           "200": {
-            "description": "Approval response"
+            "description": "Approval response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalPage"
+                }
+              }
+            }
           }
         },
         "x-permissions": [],
@@ -11127,7 +11424,14 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "pending",
+                "approved",
+                "rejected",
+                "changes_requested",
+                "withdrawn"
+              ]
             }
           },
           {
@@ -11139,17 +11443,44 @@
             }
           },
           {
-            "name": "projectId",
+            "name": "scopeId",
             "in": "query",
             "required": false,
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "scopeType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subjectId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "\\S"
+            },
+            "description": "Filter by the exact subject identifier; combine with subjectType to identify one subject."
           }
         ],
         "responses": {
           "200": {
-            "description": "Approval response"
+            "description": "Approval response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalPage"
+                }
+              }
+            }
           }
         },
         "x-permissions": [],
@@ -11190,7 +11521,14 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "pending",
+                "approved",
+                "rejected",
+                "changes_requested",
+                "withdrawn"
+              ]
             }
           },
           {
@@ -11202,17 +11540,44 @@
             }
           },
           {
-            "name": "projectId",
+            "name": "scopeId",
             "in": "query",
             "required": false,
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "scopeType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subjectId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "\\S"
+            },
+            "description": "Filter by the exact subject identifier; combine with subjectType to identify one subject."
           }
         ],
         "responses": {
           "200": {
-            "description": "Approval response"
+            "description": "Approval response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalPage"
+                }
+              }
+            }
           }
         },
         "x-permissions": [
@@ -11239,7 +11604,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Approval response"
+            "description": "Approval response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequest"
+                }
+              }
+            }
           }
         },
         "x-permissions": [],
@@ -11262,7 +11634,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Approval response"
+            "description": "Approval response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequest"
+                }
+              }
+            }
           },
           "409": {
             "description": "APPROVAL_PRECHECK_REJECTED: the approval pre-check rejected the approval. The pre-check reason passes through (e.g. BUDGET_EXCEEDED) and details carries { projectId, budgetMinutes, consumedMinutes, reservedMinutes, requestedMinutes, shortfallMinutes }.",
@@ -11322,7 +11701,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Approval response"
+            "description": "Approval response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequest"
+                }
+              }
+            }
           }
         },
         "x-permissions": [],
@@ -14511,6 +14897,88 @@
             }
           }
         }
+      }
+    },
+    "/approvals/{id}/request-changes": {
+      "post": {
+        "operationId": "approval.request_changes",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Approval response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequest"
+                }
+              }
+            }
+          }
+        },
+        "x-permissions": [],
+        "x-required-permissions": [],
+        "x-forward-permissions": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "minLength": 1,
+                    "pattern": "\\S"
+                  }
+                },
+                "required": [
+                  "note"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/approvals/{id}/withdraw": {
+      "post": {
+        "operationId": "approval.withdraw",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Approval response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequest"
+                }
+              }
+            }
+          }
+        },
+        "x-permissions": [],
+        "x-required-permissions": [],
+        "x-forward-permissions": true
       }
     }
   }

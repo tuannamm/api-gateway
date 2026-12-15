@@ -707,10 +707,10 @@ describe('identity contract', () => {
   });
 });
 
-it('loads all six approval routes and forwards permissions', async () => {
+it('loads all eight approval routes and forwards permissions', async () => {
   const spec = await loadSpec(path.resolve(__dirname, '../../specs/identity/openapi.yml'));
   const routes = spec.routes.filter((r) => r.operationId.startsWith('approval.'));
-  expect(routes).toHaveLength(6);
+  expect(routes).toHaveLength(8);
   for (const [method, routePath, operationId, permissions] of [
     ['get', '/approvals', 'approval.inbox.list', []],
     ['get', '/approvals/mine', 'approval.mine.list', []],
@@ -718,6 +718,8 @@ it('loads all six approval routes and forwards permissions', async () => {
     ['get', '/approvals/{id}', 'approval.get', []],
     ['post', '/approvals/{id}/approve', 'approval.approve', []],
     ['post', '/approvals/{id}/reject', 'approval.reject', []],
+    ['post', '/approvals/{id}/request-changes', 'approval.request_changes', []],
+    ['post', '/approvals/{id}/withdraw', 'approval.withdraw', []],
   ] as const) {
     expect(routes).toContainEqual(expect.objectContaining({ method, path: routePath, operationId, permissions, requiresAuth: true, forwardPermissions: true }));
   }
