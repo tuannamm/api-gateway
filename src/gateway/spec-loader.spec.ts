@@ -680,6 +680,7 @@ describe('identity contract', () => {
       ['resource.taskTypes.updateField', 'patch', '/task-types/{id}/fields/{key}', ['types:manage'], 200],
       ['resource.taskTypes.reorderFields', 'post', '/task-types/{id}/fields/reorder', ['types:manage'], 200],
       ['resource.taskTypes.getSchema', 'get', '/task-types/{id}/schemas/{version}', [], 200],
+      ['resource.users.managedProjects', 'get', '/users/{userId}/managed-projects', ['workflows:manage'], 200],
     ];
 
     const resourceRoutes = routes.filter((r) =>
@@ -701,10 +702,23 @@ describe('identity contract', () => {
 
     // Các route không phải resource.* giữ nguyên không bật x-forward-permissions.
     const nonResourceFlagged = routes.filter(
-      (r) => !r.operationId.startsWith('resource.') && !r.operationId.startsWith('approval.') && !r.operationId.startsWith('dashboard.') && !r.operationId.startsWith('export.') && r.operationId !== 'projects.activities.list' && r.operationId !== 'activity.list' && r.forwardPermissions,
+      (r) => !r.operationId.startsWith('resource.') && !r.operationId.startsWith('workflow.') && !r.operationId.startsWith('approval.') && !r.operationId.startsWith('dashboard.') && !r.operationId.startsWith('export.') && r.operationId !== 'projects.activities.list' && r.operationId !== 'activity.list' && r.forwardPermissions,
     );
     expect(nonResourceFlagged).toEqual([]);
   });
+});
+
+it('forwards permissions to all workflow routes', async () => {
+  const spec = await loadSpec(path.resolve(__dirname, '../../specs/identity/openapi.yml'));
+  const routes = spec.routes.filter((route) => route.operationId.startsWith('workflow.'));
+  expect(routes).toHaveLength(3);
+  for (const [method, routePath, operationId] of [
+    ['post', '/workflows/offboarding', 'workflow.offboarding.start'],
+    ['get', '/workflows', 'workflow.list'],
+    ['get', '/workflows/{id}', 'workflow.get'],
+  ] as const) {
+    expect(routes).toContainEqual(expect.objectContaining({ method, path: routePath, operationId, permissions: ['workflows:manage'], requiresAuth: true, forwardPermissions: true }));
+  }
 });
 
 it('loads all eight approval routes and forwards permissions', async () => {

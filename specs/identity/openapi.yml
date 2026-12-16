@@ -14980,6 +14980,161 @@
         "x-required-permissions": [],
         "x-forward-permissions": true
       }
+    },
+    "/workflows/offboarding": {
+      "post": {
+        "operationId": "workflow.offboarding.start",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "userId",
+                  "newManagers"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "userId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "newManagers": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "x-required-permissions": [
+          "workflows:manage"
+        ],
+        "x-forward-permissions": true
+      }
+    },
+    "/workflows": {
+      "get": {
+        "operationId": "workflow.list",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "running",
+                "completed",
+                "compensating",
+                "compensated",
+                "compensation_incomplete"
+              ]
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "x-required-permissions": [
+          "workflows:manage"
+        ],
+        "x-forward-permissions": true
+      }
+    },
+    "/workflows/{id}": {
+      "get": {
+        "operationId": "workflow.get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "x-required-permissions": [
+          "workflows:manage"
+        ],
+        "x-forward-permissions": true
+      }
+    },
+    "/users/{userId}/managed-projects": {
+      "get": {
+        "operationId": "resource.users.managedProjects",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "x-required-permissions": [
+          "workflows:manage"
+        ],
+        "x-forward-permissions": true
+      }
     }
   }
 }
